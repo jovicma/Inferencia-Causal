@@ -1,0 +1,702 @@
+---
+title: "Estimação da mediana via bootstrap + Espaços de Hilbert"
+subtitle: "Inferência Causal — Prof. Widemberg Nobre"
+author: "João Victor Barboza"
+date: today
+lang: pt
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    embed-resources: true
+    html-math-method: katex
+    code-fold: false
+    theme: cosmo
+    fig-width: 7
+    fig-height: 4.5
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+
+set.seed(2026)
+```
+
+# Dados e objetivo
+
+Tempos (em minutos) que 12 estudantes levaram para concluir uma atividade:
+
+```{r}
+#| label: dados
+
+tempos <- c(7, 11, 9, 14, 12, 8, 17, 13, 10, 21, 15, 32)
+n <- length(tempos)
+
+sort(tempos)
+```
+
+O parâmetro de interesse é a **mediana populacional** $m$ dos tempos de conclusão.
+Trata-se de uma quantidade sobre a qual não faremos nenhuma suposição
+distribucional: não assumiremos normalidade, simetria, nem qualquer família
+paramétrica para os tempos.
+
+---
+
+# Parte I — Estimação
+
+## Item (a): mediana amostral
+
+```{r}
+#| label: item-a
+
+m_hat <- median(tempos)
+m_hat
+```
+
+Com $n = `r n`$ par, a mediana amostral é a média das duas estatísticas de ordem
+centrais:
+
+$$
+\hat{m} = \frac{X_{(6)} + X_{(7)}}{2} = \frac{`r sort(tempos)[6]` + `r sort(tempos)[7]`}{2} = `r m_hat`.
+$$
+
+## Item (b): por que média e mediana informam coisas diferentes
+
+```{r}
+#| label: item-b
+
+media_amostral <- mean(tempos)
+c(media = media_amostral, mediana = m_hat)
+```
+
+A média amostral é `r round(media_amostral, 3)`, sensivelmente maior que a
+mediana `r m_hat`. As duas estatísticas respondem a perguntas distintas:
+
+- A **média** é o centro de massa da amostra. Cada observação entra na conta com
+  seu próprio valor, de modo que observações distantes exercem influência
+  proporcional à sua distância.
+- A **mediana** é o centro de ordenação. Ela depende apenas da *posição* relativa
+  das observações, não da magnitude dos valores extremos.
+
+Aqui a diferença entre as duas é `r round(media_amostral - m_hat, 3)` minutos, e
+o sinal (média acima da mediana) indica assimetria à direita: há uma cauda de
+tempos longos que puxa o centro de massa, mas não desloca o centro de ordenação.
+
+Quando a distribuição é assimétrica, a pergunta "qual o tempo típico?" costuma
+ser melhor respondida pela mediana, enquanto a média responde "qual seria o tempo
+por pessoa se o total fosse repartido igualmente?".
+
+## Item (c): sensibilidade à observação 32
+
+A observação $32$ é o valor extremo da amostra. Para medir sua influência,
+substituímos esse valor por um tempo não atípico e recalculamos ambas as
+estatísticas:
+
+```{r}
+#| label: item-c
+
+tempos_sem_extremo <- replace(tempos, which.max(tempos), 20)
+
+comparacao <- rbind(
+  original    = c(media = mean(tempos),
+                  mediana = median(tempos)),
+  `32 -> 20`  = c(media = mean(tempos_sem_extremo),
+                  mediana = median(tempos_sem_extremo))
+)
+
+round(comparacao, 3)
+```
+
+```{r}
+#| label: item-c-variacao
+
+variacao <- comparacao["original", ] - comparacao["32 -> 20", ]
+round(variacao, 3)
+```
+
+A **média** é a mais afetada: ela varia `r round(variacao["media"], 3)` minutos,
+enquanto a mediana permanece inalterada em `r m_hat`.
+
+O motivo é estrutural. A mediana depende somente de $X_{(6)}$ e $X_{(7)}$;
+alterar o maior valor da amostra não muda quem ocupa as posições centrais,
+desde que o valor alterado continue acima delas. Já a média incorpora a alteração
+integralmente, dividida por $n$.
+
+Essa é a noção de **robustez**: a mediana tem ponto de ruptura de $50\%$
+(seria preciso corromper metade das observações para deslocá-la arbitrariamente),
+enquanto a média tem ponto de ruptura $0$ — uma única observação, levada ao
+infinito, leva a média junto.
+
+---
+
+# Parte II — Reamostragem
+
+## Item (d): mediana de uma reamostra bootstrap
+
+O enunciado fornece uma reamostra bootstrap concreta:
+
+```{r}
+#| label: item-d
+
+reamostra_exemplo <- c(11, 12, 7, 15, 12, 21, 9, 12, 32, 13, 10, 14)
+sort(reamostra_exemplo)
+
+m_boot_1 <- median(reamostra_exemplo)
+m_boot_1
+```
+
+Ordenada, a reamostra tem $X^{*}_{(6)} = `r sort(reamostra_exemplo)[6]`$ e
+$X^{*}_{(7)} = `r sort(reamostra_exemplo)[7]`$, de onde
+$\hat{m}^{*1} = `r m_boot_1`$.
+
+Observe o que caracteriza uma reamostra bootstrap: ela tem o **mesmo tamanho**
+$n = `r n`$ da amostra original e é obtida por **sorteio com reposição**. Em
+consequência, alguns valores aparecem repetidos (aqui, o $12$ aparece três vezes)
+e outros ficam de fora (o $8$ e o $17$ não foram sorteados).
+
+A reposição é essencial: sem ela, toda reamostra seria uma permutação dos mesmos
+12 valores e produziria sempre a mesma mediana, sem variabilidade alguma.
+
+## Item (e): repetição do procedimento
+
+```{r}
+#| label: item-e
+
+B <- 2000
+medianas_boot <- numeric(B)
+
+for (b in 1:B) {
+  indices <- sample(n, size = n, replace = TRUE)
+  reamostra <- tempos[indices]
+  medianas_boot[b] <- median(reamostra)
+}
+
+head(medianas_boot, 20)
+```
+
+Sorteamos **índices** e não valores diretamente. As duas formas são equivalentes
+neste exercício, mas a versão por índices é a que generaliza: quando os dados são
+pares $(X_i, Y_i)$, é preciso reamostrar a linha inteira para preservar a
+associação entre as variáveis.
+
+O objeto `medianas_boot` armazena apenas a estatística de cada reamostra. As
+reamostras em si são descartáveis — toda a informação relevante para os itens
+seguintes está contida no vetor de medianas.
+
+---
+
+# Parte III — Distribuição bootstrap
+
+## Item (f): histograma e suporte
+
+```{r}
+#| label: item-f-hist
+#| fig-cap: "Distribuição bootstrap da mediana amostral, B = 2000 reamostragens. As classes têm largura 0,5, coincidindo com o espaçamento do suporte. A linha tracejada marca a mediana amostral observada."
+
+hist(medianas_boot,
+     breaks = seq(min(medianas_boot) - 0.25,
+                  max(medianas_boot) + 0.25,
+                  by = 0.5),
+     col = "grey85",
+     border = "white",
+     main = "",
+     xlab = expression(hat(m)^"*"),
+     ylab = "Frequência")
+
+abline(v = m_hat, lty = 2, lwd = 2)
+```
+
+O histograma isoladamente pode sugerir uma forma aproximadamente unimodal e
+levemente assimétrica. A tabela de frequências revela a estrutura que o
+agrupamento em classes esconde:
+
+```{r}
+#| label: item-f-tabela
+
+table(medianas_boot)
+```
+
+```{r}
+#| label: item-f-suporte
+
+valores_distintos <- sort(unique(medianas_boot))
+length(valores_distintos)
+valores_distintos
+```
+
+Em `r B` reamostragens, a mediana bootstrap assumiu apenas
+`r length(valores_distintos)` valores distintos, **todos múltiplos de 0,5**.
+
+A razão é aritmética. Como $n$ é par,
+
+$$
+\hat{m}^{*} = \frac{X^{*}_{(6)} + X^{*}_{(7)}}{2},
+$$
+
+e as estatísticas de ordem da reamostra são necessariamente valores da amostra
+original — a reamostragem apenas recicla os `r n` números observados. Sendo todos
+inteiros, a média de dois deles é inteira ou semi-inteira. O suporte da
+distribuição bootstrap está contido em
+
+$$
+\left\{ \frac{u + v}{2} \;:\; u, v \in \{`r paste(sort(unique(tempos)), collapse = ", ")`\} \right\},
+$$
+
+um conjunto **finito**. Valores como $12{,}37$ são impossíveis por construção.
+
+Três características afastam essa distribuição da forma normal:
+
+```{r}
+#| label: item-f-centro
+
+freq <- table(medianas_boot)
+centro <- freq[names(freq) %in% c("11.5", "12", "12.5", "13", "13.5")]
+centro
+```
+
+1. **Discretude.** O suporte é um reticulado de passo $0{,}5$, não um intervalo da
+   reta.
+2. **Platô central.** As classes em torno de $`r m_hat`$ têm frequências
+   próximas entre si, sem o pico único e a curvatura suave de uma densidade
+   normal.
+3. **Cauda direita irregular.** As frequências não decaem monotonicamente. Um
+   valor como $16$ pode ser mais frequente que seu vizinho $15{,}5$, porque
+   admite mais pares $(u, v)$ que o produzem: tanto $(15 + 17)/2$ quanto
+   $(11 + 21)/2$. Os intervalos vazios da amostra original — não há $16$, $18$,
+   $19$ nem $20$ entre os dados — propagam-se como buracos no suporte da
+   estatística.
+
+## Item (g): média bootstrap e comparação com a mediana amostral
+
+```{r}
+#| label: item-g
+
+media_boot <- mean(medianas_boot)
+vies_boot <- media_boot - m_hat
+
+c(m_hat = m_hat,
+  media_boot = media_boot,
+  vies = vies_boot)
+```
+
+A média das medianas bootstrap é `r round(media_boot, 4)`, contra
+$\hat{m} = `r m_hat`$. A diferença
+
+$$
+\widehat{\text{viés}} = \bar{m}^{*} - \hat{m} = `r round(vies_boot, 4)`
+$$
+
+é a estimativa bootstrap do viés de $\hat{m}$ como estimador de $m$.
+
+Antes de interpretá-la, é preciso separar duas fontes de discrepância. Uma parte
+da diferença pode ser mero **erro de Monte Carlo**, decorrente de $B$ ser finito:
+
+```{r}
+#| label: item-g-mc
+
+se_boot <- sd(medianas_boot)
+erro_mc <- se_boot / sqrt(B)
+
+c(erro_monte_carlo = erro_mc,
+  vies_em_erros_mc = abs(vies_boot) / erro_mc)
+```
+
+Com $B = `r B`$, o erro de Monte Carlo da média bootstrap é
+$SE_{boot}/\sqrt{B} \approx `r round(erro_mc, 4)`$. O viés observado corresponde a
+aproximadamente `r round(abs(vies_boot) / erro_mc, 1)` erros de Monte Carlo — uma
+magnitude que, isoladamente, **não permite distinguir viés estrutural de
+flutuação numérica**.
+
+Para resolver a questão, basta aumentar $B$: o erro de Monte Carlo encolhe com
+$\sqrt{B}$, enquanto o viés estrutural não depende de $B$.
+
+```{r}
+#| label: item-g-Bgrande
+
+B_grande <- 100000
+medianas_grande <- numeric(B_grande)
+
+for (b in 1:B_grande) {
+  medianas_grande[b] <- median(tempos[sample(n, size = n, replace = TRUE)])
+}
+
+vies_grande <- mean(medianas_grande) - m_hat
+erro_mc_grande <- sd(medianas_grande) / sqrt(B_grande)
+
+c(vies = vies_grande,
+  erro_monte_carlo = erro_mc_grande,
+  razao = abs(vies_grande) / erro_mc_grande)
+```
+
+Com $B = `r format(B_grande, big.mark = ".", decimal.mark = ",")`$, o viés
+estabiliza em torno de `r round(vies_grande, 4)`, agora com erro de Monte Carlo de
+apenas `r round(erro_mc_grande, 5)`. O viés é, portanto, **real e não numérico**:
+reflete a assimetria à direita da distribuição amostral de $\hat{m}$, induzida
+pela cauda de tempos longos da amostra.
+
+Note, contudo, que sua magnitude é pequena em termos práticos:
+
+```{r}
+#| label: item-g-relativo
+
+c(vies_relativo_ao_SE = vies_grande / se_boot)
+```
+
+O viés corresponde a cerca de `r round(100 * vies_grande / se_boot, 1)`% de
+$SE_{boot}$. Uma correção de viés (usando $2\hat{m} - \bar{m}^{*}$) seria
+desprezível frente à incerteza amostral e, além disso, tende a inflar a
+variância do estimador. A conclusão razoável é que $\hat{m}$ é **praticamente
+não viesado** para $m$ nesta configuração.
+
+Vale ainda contrastar média e mediana da própria distribuição bootstrap:
+
+```{r}
+#| label: item-g-mediana-boot
+
+c(media_da_dist_boot = mean(medianas_grande),
+  mediana_da_dist_boot = median(medianas_grande))
+```
+
+A média excede a mediana, confirmando a assimetria à direita por um caminho
+independente do cálculo do viés.
+
+## Item (h): erro-padrão bootstrap
+
+```{r}
+#| label: item-h
+
+se_boot <- sd(medianas_boot)
+se_boot
+```
+
+$$
+SE_{boot} = \sqrt{\frac{1}{B-1}\sum_{b=1}^{B}\left(\hat{m}^{*b} - \bar{m}^{*}\right)^2} = `r round(se_boot, 4)`.
+$$
+
+**Interpretação.** $SE_{boot}$ estima o desvio-padrão da *distribuição amostral*
+de $\hat{m}$. Concretamente: se o estudo fosse repetido com 12 novos estudantes
+sorteados da mesma população, a mediana amostral variaria tipicamente em torno de
+`r round(se_boot, 2)` minutos de estudo para estudo.
+
+É importante não confundir esse número com a dispersão dos dados:
+
+```{r}
+#| label: item-h-contraste
+
+c(sd_dos_dados = sd(tempos),
+  SE_boot_da_mediana = se_boot)
+```
+
+As duas quantidades medem coisas diferentes:
+
+- $s = `r round(sd(tempos), 3)`$ descreve quanto **os estudantes** diferem entre
+  si em tempo de conclusão. É uma característica da população.
+- $SE_{boot} = `r round(se_boot, 3)`$ descreve quanto **a estatística** $\hat{m}$
+  oscilaria entre repetições do estudo. É uma característica do procedimento de
+  estimação.
+
+A distinção é a mesma que separa $\sigma$ de $\sigma/\sqrt{n}$ no caso da média
+amostral. A diferença é que, para a mediana, não existe fórmula fechada simples
+para o erro-padrão: ela dependeria da densidade da população avaliada em $m$,
+quantidade desconhecida. O bootstrap contorna essa dificuldade estimando a
+variabilidade por reamostragem, sem passar por nenhuma expressão analítica.
+
+As `r B` medianas bootstrap são o **veículo** dessa estimativa, não o objeto de
+interesse. O alvo é uma quantidade populacional que jamais observamos, porque
+dispomos de um único estudo.
+
+---
+
+# Parte IV — Intervalo de confiança
+
+## Item (i): intervalo percentil de 95%
+
+Ordenando os valores bootstrap $\hat{m}^{*(1)} \leq \cdots \leq \hat{m}^{*(B)}$,
+o intervalo percentil de nível $95\%$ é formado pelos quantis empíricos de
+$2{,}5\%$ e $97{,}5\%$:
+
+```{r}
+#| label: item-i
+
+ic_percentil <- quantile(medianas_boot, probs = c(0.025, 0.975))
+ic_percentil
+```
+
+$$
+IC_{95\%} = \left[\hat{m}^{*}_{(0{,}025)},\; \hat{m}^{*}_{(0{,}975)}\right]
+= \left[`r ic_percentil[1]`,\; `r ic_percentil[2]`\right].
+$$
+
+```{r}
+#| label: item-i-figura
+#| fig-cap: "Distribuição bootstrap com a mediana amostral (linha tracejada) e os extremos do intervalo percentil de 95% (linhas sólidas)."
+
+hist(medianas_boot,
+     breaks = seq(min(medianas_boot) - 0.25,
+                  max(medianas_boot) + 0.25,
+                  by = 0.5),
+     col = "grey85",
+     border = "white",
+     main = "",
+     xlab = expression(hat(m)^"*"),
+     ylab = "Frequência")
+
+abline(v = m_hat, lty = 2, lwd = 2)
+abline(v = ic_percentil, lwd = 2)
+```
+
+**Assimetria do intervalo.** As distâncias aos dois lados de $\hat{m}$ não são
+iguais:
+
+```{r}
+#| label: item-i-assimetria
+
+c(distancia_esquerda = m_hat - ic_percentil[[1]],
+  distancia_direita  = ic_percentil[[2]] - m_hat)
+```
+
+Isso é uma **virtude** do método percentil, não um defeito. Um intervalo
+simétrico do tipo $\hat{m} \pm 1{,}96 \cdot SE_{boot}$ imporia por construção uma
+simetria que a distribuição amostral não possui:
+
+```{r}
+#| label: item-i-comparacao
+
+ic_normal <- m_hat + c(-1, 1) * qnorm(0.975) * se_boot
+
+rbind(percentil = as.numeric(ic_percentil),
+      normal    = ic_normal) |>
+  round(3)
+```
+
+Além de respeitar a assimetria, o intervalo percentil é *range-respecting*: seus
+extremos são valores que o próprio estimador de fato produziu. Para parâmetros
+com domínio restrito — proporções, variâncias, razões de chances — a versão
+simétrica pode gerar extremos fora do domínio (probabilidade negativa, variância
+negativa), o que o método percentil nunca faz.
+
+Os extremos serem números "redondos" é consequência direta da discretude
+discutida no item (f): eles pertencem ao mesmo reticulado de passo $0{,}5$.
+
+## Item (j): interpretação do intervalo
+
+O intervalo $[`r ic_percentil[1]`,\; `r ic_percentil[2]`]$ é uma faixa de valores
+plausíveis para a **mediana populacional** $m$ dos tempos de conclusão,
+construída por um procedimento que, sob repetições do estudo, conteria o valor
+verdadeiro em aproximadamente $95\%$ das vezes.
+
+Duas ressalvas de leitura:
+
+- A afirmação probabilística é sobre o **procedimento**, não sobre este intervalo
+  específico. Uma vez calculado, o intervalo $[`r ic_percentil[1]`,\; `r ic_percentil[2]`]$
+  contém ou não contém $m$; não há aleatoriedade remanescente. O que tem
+  cobertura $95\%$ é a regra que o gerou.
+- O parâmetro-alvo é a **mediana**, não a média. As duas diferem
+  substancialmente nesta amostra (item b), e o intervalo não deve ser lido como
+  informação sobre o tempo médio.
+
+A largura de `r round(ic_percentil[[2]] - ic_percentil[[1]], 2)` minutos reflete a
+informação limitada disponível: com $n = `r n`$ observações, a mediana é estimada
+com considerável imprecisão.
+
+Uma observação técnica: o método percentil tem cobertura aproximadamente $95\%$
+em amostras grandes. Com $n = `r n`$ e uma distribuição bootstrap discreta, a
+cobertura efetiva pode desviar do nível nominal. Correções como o intervalo
+BCa (*bias-corrected and accelerated*) existem justamente para melhorar a
+cobertura nesse regime.
+
+## Item (k): por que não é necessário supor normalidade
+
+O procedimento inteiro, do item (e) ao item (i), não empregou em nenhum momento
+uma suposição sobre a forma da distribuição dos tempos. A justificativa tem duas
+camadas.
+
+**Primeira: o bootstrap substitui a distribuição desconhecida pela empírica.**
+
+A dificuldade central da inferência é que a distribuição amostral de $\hat{m}$
+depende da distribuição populacional $F$, que é desconhecida. A rota paramétrica
+resolve isso **supondo** uma forma para $F$ — por exemplo, normalidade — e
+derivando analiticamente a distribuição da estatística.
+
+O bootstrap resolve de outro modo: substitui $F$ pela distribuição empírica
+$\hat{F}_n$, que atribui massa $1/n$ a cada valor observado, e simula o processo
+de amostragem a partir dela. É exatamente isso que o `sample(..., replace = TRUE)`
+faz. O princípio é que, se $\hat{F}_n$ aproxima bem $F$, então a variabilidade de
+$\hat{m}^{*}$ em torno de $\hat{m}$ aproxima a variabilidade de $\hat{m}$ em
+torno de $m$.
+
+Nenhuma família paramétrica é postulada em momento algum.
+
+**Segunda: a evidência empírica deste exercício.**
+
+O item (f) mostrou que a distribuição bootstrap de $\hat{m}$ é discreta, com
+suporte em `r length(valores_distintos)` pontos de um reticulado, platô central e
+cauda direita irregular e não monótona. Ou seja: **a própria estatística não tem
+distribuição normal**, e ainda assim o método funciona.
+
+Isso evidencia que a normalidade não é requisito em duas frentes distintas —
+nem para os dados, nem para a estatística. Compare com a rota analítica: um
+intervalo de confiança para a mediana baseado em teoria assintótica exigiria
+conhecer $f(m)$, a densidade populacional avaliada na mediana, que é justamente
+o que não se tem. O bootstrap dispensa esse objeto.
+
+**O que ainda é suposto.** Convém não exagerar a generalidade do método. O
+bootstrap não é livre de hipóteses; ele apenas troca as hipóteses distribucionais
+por outras:
+
+- **Amostra aleatória.** As observações devem ser i.i.d. de $F$ — é isso que
+  legitima reamostrar com reposição de $\hat{F}_n$.
+- **Representatividade de $\hat{F}_n$.** A qualidade da aproximação depende de
+  $n$ ser suficiente para que a empírica se pareça com a populacional. Com
+  $n = `r n`$, essa é a limitação real do exercício, e ela se manifesta
+  diretamente na discretude do suporte.
+- **Regularidade da estatística.** O bootstrap não é universalmente válido:
+  falha, por exemplo, para o máximo amostral. A mediana é um caso em que a
+  validade assintótica está estabelecida, embora sua convergência seja mais
+  lenta que a da média.
+
+A troca é vantajosa: hipóteses sobre o **mecanismo amostral** costumam ser mais
+defensáveis, e mais verificáveis pelo desenho do estudo, do que hipóteses sobre a
+**forma funcional** da distribuição dos dados.
+
+---
+
+# Síntese
+
+```{r}
+#| label: sintese
+
+resumo <- data.frame(
+  Quantidade = c("Mediana amostral",
+                 "Média bootstrap",
+                 "Viés estimado",
+                 "Erro-padrão bootstrap",
+                 "IC 95% (limite inferior)",
+                 "IC 95% (limite superior)"),
+  Valor = round(c(m_hat,
+                  media_boot,
+                  vies_boot,
+                  se_boot,
+                  ic_percentil[[1]],
+                  ic_percentil[[2]]), 4)
+)
+
+knitr::kable(resumo)
+```
+
+A mediana populacional do tempo de conclusão é estimada em `r m_hat` minutos,
+com erro-padrão de `r round(se_boot, 2)` minutos e intervalo de confiança de
+$95\%$ dado por $[`r ic_percentil[1]`;\, `r ic_percentil[2]`]$. Todas as medidas
+de incerteza foram obtidas por reamostragem, sem qualquer suposição sobre a
+distribuição dos tempos.
+
+# Espaços de Hilbert
+
+## Definição
+
+Um **espaço de Hilbert** é um espaço vetorial munido de produto interno que é
+completo. Cada uma dessas exigências cumpre um papel.
+
+O **produto interno** é uma aplicação
+$\langle \cdot, \cdot \rangle : H \times H \to \mathbb{R}$ simétrica, linear na
+primeira entrada e positiva definida ($\langle u, u \rangle \geq 0$, com igualdade
+apenas se $u = 0$). Dele decorrem a norma $\|u\| = \sqrt{\langle u, u \rangle}$, a
+distância $d(u,v) = \|u - v\|$ e a noção de **ortogonalidade**: $u \perp v$ quando
+$\langle u, v \rangle = 0$. É o produto interno que importa geometria para o
+espaço.
+
+A **completude** exige que toda sequência de Cauchy convirja para um limite
+pertencente ao próprio espaço. Sua necessidade se explica pelo fato de que
+aproximação é um problema de minimização, e minimização é um problema de limite:
+ao buscar o elemento de um subespaço mais próximo de um dado vetor, constrói-se
+uma sequência minimizante que é de Cauchy, mas cujo limite pode escapar do espaço
+se este não for completo. Em dimensão finita a exigência é automática; em
+dimensão infinita, não. O espaço $C[0,1]$ com
+$\langle f, g \rangle = \int_0^1 fg$, por exemplo, tem produto interno mas não é
+completo, pois sequências de funções contínuas podem convergir para funções
+descontínuas.
+
+::: {.callout-note appearance="simple"}
+**Definição.** Um espaço de Hilbert é um espaço vetorial $H$ sobre $\mathbb{R}$
+(ou $\mathbb{C}$), munido de um produto interno $\langle \cdot, \cdot \rangle$,
+completo com respeito à métrica induzida pela norma
+$\|u\| = \sqrt{\langle u, u \rangle}$.
+:::
+
+O interesse da estrutura reside no resultado seguinte.
+
+::: {.callout-note appearance="simple"}
+**Teorema da Projeção.** Sejam $H$ um espaço de Hilbert e $M \subseteq H$ um
+subespaço fechado. Para todo $y \in H$ existe um único $\hat{y} \in M$ tal que
+$\|y - \hat{y}\| = \inf_{m \in M} \|y - m\|$, e $\hat{y}$ é o único elemento de
+$M$ satisfazendo $\langle y - \hat{y},\, m \rangle = 0$ para todo $m \in M$.
+:::
+
+O teorema estabelece que **melhor aproximação** e **resíduo ortogonal** são
+caracterizações equivalentes do mesmo objeto. O caso familiar é $\mathbb{R}^n$
+com $\langle u, v \rangle = \sum_i u_i v_i$: mínimos quadrados é a projeção de $y$
+sobre o espaço-coluna $\mathcal{C}(X)$, e a condição de ortogonalidade
+$X^\top(y - X\hat\beta) = 0$ são as equações normais.
+
+## Exemplo: o espaço $L^2$ e a esperança condicional
+
+Fixado um espaço de probabilidade $(\Omega, \mathcal{F}, P)$, defina
+
+$$
+L^{2}(P) = \Big\{ X : \Omega \to \mathbb{R} \ \text{mensurável} \;:\; E[X^{2}] < \infty \Big\},
+\qquad \langle X, Y \rangle = E[XY].
+$$
+
+Os vetores são **variáveis aleatórias de quadrado integrável**, e o produto
+interno é a esperança do produto. Assim, $\|X\|^2 = E[X^2]$, a distância entre
+duas variáveis é a raiz do erro quadrático médio, e ortogonalidade equivale a
+$E[XY] = 0$. Duas observações técnicas: para que a positividade definida valha
+estritamente, os elementos são tomados como classes de equivalência sob igualdade
+quase certa; e a completude de $L^2(P)$ é o conteúdo do **teorema de
+Riesz–Fischer**.
+
+**Aplicação.** Seja $\mathcal{M} = \{ g(X) : E[g(X)^2] < \infty \}$, o subespaço
+fechado das variáveis que são função de $X$. Aplicando o Teorema da Projeção a
+$Y \in L^2(P)$:
+
+$$
+E[Y \mid X] = \text{projeção ortogonal de } Y \text{ sobre } \mathcal{M}.
+$$
+
+Dessa identificação decorrem três propriedades conhecidas. Como a norma de $L^2$
+é a raiz do erro quadrático médio, a melhor aproximação é
+
+$$
+E[Y \mid X] = \arg\min_{g} E\big[(Y - g(X))^{2}\big],
+$$
+
+de modo que a perda quadrática aponta para a média condicional por consequência
+geométrica, e não por coincidência algébrica. A ortogonalidade do resíduo
+$\varepsilon = Y - E[Y \mid X]$ ao subespaço $\mathcal{M}$ significa
+
+$$
+E\big[\varepsilon \cdot h(X)\big] = 0 \quad \text{para toda } h \text{ com } E[h(X)^2] < \infty,
+$$
+
+que é exatamente a família de condições de momento da abordagem semiparamétrica —
+a condição $E[X\{Y - \mu(X;\beta)\}] = 0$ é essa ortogonalidade avaliada na
+direção particular $h(X) = X$. E o teorema de Pitágoras
+$\|Y\|^2 = \|E[Y \mid X]\|^2 + \|\varepsilon\|^2$ é, na versão centrada, a
+decomposição da variância
+$\operatorname{Var}(Y) = \operatorname{Var}(E[Y \mid X]) + E[\operatorname{Var}(Y \mid X)]$.
+
+O paralelo com mínimos quadrados é exato, com uma diferença: a regressão linear
+projeta sobre o subespaço das funções **lineares** de $X$, enquanto a esperança
+condicional projeta sobre o subespaço de **todas** as funções de $X$. Como o
+primeiro está contido no segundo, $E[Y \mid X]$ é o melhor preditor de $Y$ e
+$X\hat\beta$ é o melhor preditor linear.
+
+Essa estrutura é a linguagem da teoria de eficiência semiparamétrica: funções de
+influência são elementos de $L^2(P)$, o espaço tangente de um modelo é um
+subespaço fechado, e a função de influência eficiente é a projeção ortogonal
+sobre esse espaço tangente — arcabouço no qual se constroem os estimadores IPW e
+duplamente robustos.

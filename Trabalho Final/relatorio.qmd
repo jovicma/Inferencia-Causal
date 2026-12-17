@@ -1,0 +1,232 @@
+---
+title: "Viés induzido por regularização e a forma da função prognóstica: uma variação do Exemplo 1 de Hahn, Murray e Carvalho (2020)"
+author: "João Victor Barboza"
+lang: pt
+format:
+  pdf:
+    documentclass: article
+    papersize: a4
+    geometry: margin=2.5cm
+    number-sections: true
+    fig-pos: "H"
+execute:
+  echo: true
+  warning: false
+  message: false
+bibliography: referencias.bib
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("simulacao.R")   # funções: cenarios_mu, propensao, gerar_dados, ajustar_metodos, metricas
+library(ggplot2)
+```
+
+# Introdução
+
+Neste trabalho estimamos o efeito médio de tratamento (ATE) em um estudo simulado baseado no Exemplo 1 de @hahn2020. Comparamos três estimadores construídos com somas de árvores de regressão, todos implementados no pacote `stochtree` [@stochtree]: o BART com g-computation, uma variante do BART que inclui o escore de propensão estimado como covariável, e o Bayesian Causal Forest (BCF). O artigo descreve a função prognóstica $\mu(x_1, x_2)$ apenas graficamente, como um degrau ao longo da diagonal $x_1 = x_2$. Por isso propomos uma família de quatro especificações para $\mu$, que diferem na nitidez e na orientação desse degrau, e mantemos inalterado o mecanismo de atribuição do tratamento.
+
+A motivação vem de uma tensão central no ajuste por confundimento. Quando a forma funcional da regressão do desfecho é desconhecida, modelos flexíveis evitam o viés de má especificação. Mas a regularização que esses modelos impõem pode, ela própria, gerar viés. @hahn2020 chamam esse fenômeno de *confundimento induzido por regularização* (RIC) e mostram que ele é mais grave sob *seleção direcionada*, quando a probabilidade de tratamento cresce com o prognóstico do paciente. Os autores atribuem o viés do BART à dificuldade de representar um degrau diagonal com cortes paralelos aos eixos, mas avaliam uma única função prognóstica. Ao variar a geometria de $\mu$ e manter a seleção direcionada, podemos verificar diretamente essa explicação e identificar qual componente do BCF é responsável pela correção.
+
+Esperamos que o viés do BART cresça à medida que o degrau diagonal fica mais nítido e que seja menor quando o degrau está alinhado a um eixo, mesmo com a mesma intensidade de confundimento. Esperamos também que a inclusão do escore de propensão estimado reduza o viés. Como o escore de propensão do Exemplo 1 também tem a forma de um degrau diagonal, a qualidade dessa correção deve depender de quão bem o próprio escore é estimado.
+
+# Metodologia
+
+## Desfechos potenciais, identificação e modelo de regressão
+
+Seja $Z_i \in \{0, 1\}$ o indicador de que o paciente $i$ recebeu o medicamento e sejam $Y_i(1)$ e $Y_i(0)$ os desfechos potenciais com e sem tratamento. Observamos apenas $Y_i = Z_i Y_i(1) + (1 - Z_i) Y_i(0)$. O parâmetro de interesse é
+$$
+\tau_{\text{ATE}} = E[Y(1) - Y(0)].
+$$
+
+Seja $X = (X_1, X_2)$ o vetor de covariáveis pré-tratamento e $\pi(x) = P(Z = 1 \mid X = x)$ o escore de propensão. Supomos ignorabilidade condicional, $(Y(0), Y(1)) \perp Z \mid X$, e positividade, $0 < \pi(x) < 1$. Sob essas hipóteses e a consistência, a média condicional de cada desfecho potencial é identificada pela regressão do desfecho observado,
+$$
+m(x, z) = E[Y \mid X = x, Z = z] = E[Y(z) \mid X = x],
+$$
+e, pela lei da esperança total,
+$$
+\tau_{\text{ATE}} = E_X\big[m(X, 1) - m(X, 0)\big].
+$$
+A estimação segue a g-computation: ajusta-se $\hat m$, calcula-se a previsão de cada unidade sob os dois níveis de tratamento e tira-se a média das diferenças sobre a amostra,
+$$
+\hat\tau = \frac{1}{n} \sum_{i=1}^{n} \big[\hat m(X_i, 1) - \hat m(X_i, 0)\big].
+$$
+Note que a identificação depende apenas das hipóteses acima, enquanto a qualidade da estimativa depende de quão bem $\hat m$ aproxima $m$.
+
+## Métodos flexíveis para ajuste de confundimento
+
+Como a forma de $m$ é desconhecida, utilizamos modelos não paramétricos baseados em somas de árvores. No BART [@chipman2010], a regressão é escrita como
+$$
+m(x, z) = \sum_{j=1}^{J} g(x, z; T_j, M_j),
+$$
+em que cada $g(\cdot; T_j, M_j)$ é uma árvore de regressão com estrutura $T_j$ e valores nas folhas $M_j$. A priori favorece árvores rasas e valores pequenos nas folhas, de modo que cada árvore contribui com uma parcela pequena do ajuste. Nesse modelo o tratamento entra como mais uma covariável, e o ATE é obtido por g-computation em cada amostra da posteriori.
+
+**Seleção direcionada e RIC.** Seja $\mu(x) = E[Y(0) \mid X = x]$ a função prognóstica. Há seleção direcionada quando $\pi(x)$ é crescente em $\mu(x)$, isto é, quando pacientes com pior prognóstico têm maior probabilidade de receber o tratamento. Nesse caso, $Z$ é fortemente associado a $\mu(X)$. Se $\mu$ exige muitas divisões das árvores para ser representada, a priori do BART pode preferir uma explicação mais simples: atribuir a $Z$ parte da variação que pertence a $\mu$. O resultado é um viés sistemático na estimativa do efeito, que não desaparece com o aumento do número de amostras da posteriori [@hahn2020].
+
+**BCF.** O modelo proposto por @hahn2020 reescreve a regressão como
+$$
+m(x, z) = \mu\big(x, \hat\pi(x)\big) + z\,\tau(x),
+$$
+com somas de árvores independentes para a parte prognóstica $\mu$ e para o efeito $\tau(x)$. A proposta combina dois ingredientes:
+
+(a) o escore de propensão estimado $\hat\pi(x)$ entra como covariável na parte prognóstica. Assim, a direção de $x$ associada ao tratamento passa a ter uma representação simples que não envolve $Z$;
+
+(b) o efeito $\tau(x)$ recebe uma floresta própria, com priori mais conservadora que a da parte prognóstica.
+
+O ATE é estimado por $\hat\tau = n^{-1} \sum_i \hat\tau(X_i)$. Para separar os dois ingredientes, avaliamos também uma variante intermediária, que chamamos de **BART + $\hat\pi$**: o BART com $(x_1, x_2, \hat\pi(x), z)$ como covariáveis, que contém apenas o ingrediente (a).
+
+## O pacote `stochtree`
+
+O `stochtree` [@stochtree] é um pacote para R e Python desenvolvido por Herren, Hahn, Murray, Carvalho e He, os mesmos autores do BCF. Os algoritmos são implementados em C++, o que torna o ajuste rápido o bastante para estudos de simulação com centenas de réplicas. As duas funções principais são `bart()`, para regressão com somas de árvores, e `bcf()`, para efeitos de tratamento.
+
+Três características do pacote são relevantes para este trabalho:
+
+- **Inicialização por *grow-from-root*.** Antes do MCMC, o pacote pode rodar algumas iterações do algoritmo do XBART [@he2019], que constrói as árvores de forma gulosa e estocástica a partir da raiz (argumento `num_gfr`). Essas iterações servem como ponto de partida para as cadeias, reduzindo a necessidade de um *burn-in* longo.
+- **Escore de propensão interno.** Se o argumento `propensity_train` não for fornecido, a função `bcf()` estima $\hat\pi(x)$ com um BART ajustado a $Z$ e o inclui na floresta prognóstica (opção padrão `propensity_covariate = "prognostic"`). Neste trabalho estimamos $\hat\pi$ explicitamente, com o mesmo procedimento, para usar o mesmo escore no BCF e no BART + $\hat\pi$.
+- **Configuração das florestas.** Por padrão, `bcf()` usa 250 árvores na parte prognóstica e 100 na parte do efeito. O pacote oferece ainda extensões que não exploramos aqui, como variância heterocedástica modelada por floresta, efeitos aleatórios e modelos probit para desfechos binários.
+
+A análise será conduzida por meio de um estudo simulado, descrito a seguir.
+
+# Abordagem proposta
+
+## Mecanismo gerador dos dados
+
+Seguimos o Exemplo 1 de @hahn2020. Para cada réplica geramos $n = 250$ pacientes com
+$$
+X_{i1}, X_{i2} \overset{\text{iid}}{\sim} \text{Uniforme}(0, 1),
+$$
+que representam as pressões sistólica e diastólica padronizadas. O tratamento é atribuído segundo o escore de propensão da equação (4.5) do artigo,
+$$
+\pi(x) = 0{,}8\,\Phi\!\left(\frac{\mu(x)}{0{,}1(2 - x_1 - x_2) + 0{,}25}\right) + 0{,}025(x_1 + x_2) + 0{,}05,
+\qquad Z_i \mid X_i \sim \text{Bernoulli}\big(\pi(X_i)\big),
+$$
+que é crescente em $\mu(x)$ e caracteriza a seleção direcionada. Note que $\pi(x) \in (0{,}05;\ 0{,}9)$, de modo que a positividade é satisfeita. O desfecho é gerado por
+$$
+Y_i = \mu(X_i) + \tau Z_i + \varepsilon_i, \qquad \varepsilon_i \overset{\text{iid}}{\sim} N(0, 1),
+$$
+com efeito homogêneo $\tau = 1$, de modo que o ATE verdadeiro é igual a 1.^[O artigo escreve $Y_i = \mu(x) - \tau Z_i + \varepsilon_i$ com $\tau = -1$, o que é equivalente. Também indica $E(Y_i \mid x, Z_i = 1) = \mu(x)$, mas pela própria equação a igualdade vale para $Z_i = 0$.]
+
+## Cenários para $\mu(x_1, x_2)$
+
+As quatro especificações abaixo variam em $[-3, 3]$, como a função da Figura 3 do artigo. Os cenários S1 a S3 aumentam progressivamente a nitidez do degrau ao longo da diagonal $x_1 = x_2$; o S3 corresponde à leitura literal da figura do artigo. O cenário S4 tem a mesma inclinação do S2, mas o degrau fica perpendicular ao eixo $x_1$. Por isso ele pode ser representado por uma única divisão das árvores, enquanto a seleção direcionada se mantém, já que $\pi$ continua sendo função de $\mu$.
+
+| Cenário | $\mu(x_1, x_2)$ | Característica |
+|---|---|---|
+| S1 suave | $6\Phi(2(x_1 - x_2)) - 3$ | rampa suave na diagonal |
+| S2 íngreme | $6\Phi(8(x_1 - x_2)) - 3$ | quase degrau na diagonal |
+| S3 degrau | $3\,\mathrm{sign}(x_1 - x_2)$ | degrau na diagonal (leitura da Figura 3 do artigo) |
+| S4 controle | $6\Phi(8(x_1 - 0{,}5)) - 3$ | mesma inclinação de S2, alinhado ao eixo $x_1$ |
+
+```{r}
+#| label: fig-mu-pi
+#| fig-cap: "Função prognóstica $\\mu(x)$ (linha superior) e escore de propensão $\\pi(x)$ induzido pela eq. (4.5) (linha inferior) nos quatro cenários."
+#| echo: false
+#| out-width: "100%"
+knitr::include_graphics("fig_mu_pi.png")
+```
+
+## Estimadores
+
+Em cada réplica ajustamos à mesma base:
+
+1. **BART**, com covariáveis $(x_1, x_2, z)$ e ATE por g-computation;
+2. **BART + $\hat\pi$**, com covariáveis $(x_1, x_2, \hat\pi(x), z)$ e ATE por g-computation;
+3. **BCF**, com $\hat\pi$ na parte prognóstica e ATE dado pela média de $\hat\tau(X_i)$;
+4. **BCF oráculo**, idêntico ao anterior mas com o escore de propensão verdadeiro $\pi(x)$. Ele não é viável na prática e serve apenas como diagnóstico: permite separar o viés devido ao modelo do viés devido à estimação de $\pi$.
+
+O escore $\hat\pi$ é estimado por um BART ajustado a $Z$, com o mesmo procedimento usado internamente pela função `bcf()`, e o mesmo $\hat\pi$ é usado nos estimadores 2 e 3. Assim, a diferença entre BART e BART + $\hat\pi$ mede o efeito do ingrediente (a), e a diferença entre BART + $\hat\pi$ e BCF mede o efeito do ingrediente (b).
+
+Todos os modelos usam 10 iterações de *grow-from-root*, 200 de *burn-in* e 500 amostras da posteriori, com os demais hiperparâmetros nos valores padrão do pacote. Em cada amostra da posteriori calculamos o ATE. A estimativa pontual é a média dessas amostras, e o intervalo de credibilidade de 95% é dado pelos quantis 2,5% e 97,5%.
+
+## Métricas
+
+Para cada cenário geramos $R = 200$ bases independentes. Sejam $\hat\tau_r$ a estimativa do ATE na réplica $r$ e $\bar\tau$ a média das estimativas. Para cada combinação de cenário e estimador calculamos
+$$
+\widehat{\text{Viés}} = \frac{1}{R}\sum_{r=1}^{R} (\hat\tau_r - \tau), \qquad
+s^2 = \frac{1}{R - 1}\sum_{r=1}^{R} (\hat\tau_r - \bar\tau)^2, \qquad
+\widehat{\text{RMSE}} = \sqrt{\frac{1}{R}\sum_{r=1}^{R} (\hat\tau_r - \tau)^2},
+$$
+além da cobertura empírica do intervalo de 95%, isto é, a proporção de réplicas em que o intervalo contém $\tau = 1$. Lembramos que $\text{RMSE}^2 = \text{Var} + \text{Viés}^2$, de modo que o RMSE resume a troca entre viés e variância.
+
+# Resultados
+
+```{r}
+#| label: carregar-resultados
+#| echo: false
+res <- readRDS("res_completo_R200.rds")
+
+nomes_cenario <- c(S1_suave = "S1 suave", S2_ingreme = "S2 íngreme",
+                   S3_degrau = "S3 degrau", S4_controle = "S4 controle")
+nomes_metodo  <- c(BART = "BART", BART_pi = "BART + $\\hat\\pi$",
+                   BCF = "BCF", BCF_oraculo = "BCF oráculo")
+
+tab <- metricas(res)
+tab$cenario <- nomes_cenario[tab$cenario]
+tab$metodo  <- nomes_metodo[tab$metodo]
+rownames(tab) <- NULL
+```
+
+A @tbl-metricas resume o desempenho dos quatro estimadores nas 200 réplicas de cada cenário. Com $R = 200$, o erro de Monte Carlo do viés é de aproximadamente $s/\sqrt{R} \approx 0{,}015$, de modo que diferenças de viés abaixo de cerca de 0,03 não devem ser interpretadas.
+
+```{r}
+#| label: tbl-metricas
+#| tbl-cap: "Viés, variância, RMSE e cobertura do intervalo de 95% para o ATE ($\\tau = 1$), em 200 réplicas por cenário."
+#| echo: false
+num <- function(v, d = 3) sub("^-", "$-$", formatC(v, format = "f", digits = d, decimal.mark = ","))
+tab_fmt <- data.frame(tab$cenario, tab$metodo, num(tab$vies), num(tab$variancia),
+                      num(tab$rmse), num(100 * tab$cobertura, 1))
+knitr::kable(tab_fmt, format = "latex", booktabs = TRUE, escape = FALSE,
+             align = "llrrrr", linesep = c("", "", "", "\\addlinespace"),
+             col.names = c("Cenário", "Método", "Viés", "Variância", "RMSE", "Cobertura (\\%)"))
+```
+
+```{r}
+#| label: fig-boxplot
+#| fig-cap: "Distribuição das estimativas do ATE nas 200 réplicas de cada cenário. A linha tracejada indica o efeito verdadeiro $\\tau = 1$."
+#| fig-height: 3.6
+#| echo: false
+res_plot <- res
+res_plot$cenario <- factor(nomes_cenario[res_plot$cenario], levels = nomes_cenario)
+res_plot$metodo  <- factor(res_plot$metodo, levels = names(nomes_metodo))
+ggplot(res_plot, aes(x = metodo, y = est, fill = metodo)) +
+  geom_hline(yintercept = 1, linetype = "dashed") +
+  geom_boxplot(outlier.size = 0.6, width = 0.7) +
+  facet_wrap(~ cenario, nrow = 1) +
+  scale_fill_manual(values = c("#9ecae1", "#fdd0a2", "#fdae6b", "#d9d9d9")) +
+  scale_x_discrete(labels = c("BART", expression("BART +" ~ hat(pi)),
+                              "BCF", "BCF oráculo")) +
+  labs(x = NULL, y = "Estimativa do ATE") +
+  theme_minimal(base_size = 10) +
+  theme(legend.position = "none",
+        axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+**O viés do BART acompanha a geometria de $\mu$.** Nos cenários com degrau diagonal, o viés do BART cresce com a nitidez do degrau: 0,21 no S1, 0,89 no S2 e 2,30 no S3. A cobertura cai junto, de 76% para 4% e depois para 0%. O resultado do S1 é próximo do relatado por @hahn2020 para o BART (viés de 0,27 e cobertura de 65%). O contraste mais informativo é entre S2 e S4. Os dois têm a mesma inclinação e a mesma seleção direcionada, mas no S4 o degrau está alinhado ao eixo $x_1$, e o viés do BART cai de 0,89 para 0,16, com cobertura de 90%. Ou seja, a intensidade do confundimento é a mesma, mas o viés depende de quão difícil é representar $\mu$ com cortes paralelos aos eixos, como argumentam os autores.
+
+**A correção vem do escore de propensão.** Incluir $\hat\pi$ como covariável reduz o viés em todos os cenários. No S1 e no S4 o viés praticamente desaparece (entre $-0{,}06$ e $-0{,}02$) e a cobertura fica próxima de 95%. O BART + $\hat\pi$ e o BCF têm desempenho muito parecido em todos os cenários: a floresta separada para $\tau(x)$ (ingrediente b) não acrescenta redução de viés à inclusão de $\hat\pi$ (ingrediente a). Isso é coerente com a observação do artigo de que a melhora do BCF vem principalmente do escore estimado. Como o efeito verdadeiro é homogêneo, a vantagem esperada do ingrediente (b), que é regularizar a heterogeneidade do efeito, não tem como aparecer neste estudo.
+
+**A correção é parcial quando o próprio $\pi$ é difícil de estimar.** No S2 e, principalmente, no S3, o BART + $\hat\pi$ e o BCF ainda apresentam viés considerável (cerca de 0,2 e de 1,0 a 1,15, respectivamente), com cobertura bem abaixo do nominal. O BCF oráculo, que recebe o $\pi$ verdadeiro, tem viés de apenas 0,04 no S2 e 0,07 no S3, com cobertura de 95% e 94%. A diferença entre o BCF e o BCF oráculo isola, portanto, o efeito do erro de estimação de $\pi$. A explicação está na linha inferior da @fig-mu-pi: pela equação (4.5), $\pi$ herda a forma de $\mu$, e nos cenários S2 e S3 ele também é um degrau diagonal. O escore é estimado pelo mesmo tipo de modelo, com a mesma dificuldade, e $\hat\pi$ não reproduz bem a fronteira. Quando isso acontece, $\hat\pi$ não absorve toda a variação de $\mu$ associada ao tratamento, e parte dela continua sendo atribuída a $Z$.
+
+**Viés e variância.** Nos cenários em que o BART é pouco viesado (S1 e S4), os estimadores com $\hat\pi$ têm variância um pouco maior (0,037 a 0,051, contra 0,028 a 0,038 do BART), mas a redução do viés compensa e o RMSE é menor. Nos cenários com degrau nítido, o viés domina o RMSE de todos os estimadores que usam $\hat\pi$ estimado.
+
+# Conclusão
+
+Variamos a especificação da função prognóstica do Exemplo 1 de @hahn2020 para verificar a explicação dos autores para o confundimento induzido por regularização. Os resultados confirmam essa explicação: sob a mesma seleção direcionada, o viés do BART cresce com a nitidez do degrau diagonal de $\mu$ e cai quando o degrau é alinhado a um eixo. A inclusão do escore de propensão estimado é o ingrediente que reduz o viés; a parametrização separada do efeito no BCF não trouxe ganho adicional neste cenário de efeito homogêneo.
+
+O estudo também mostra um limite da correção. O BCF transfere parte do problema da regressão do desfecho para a estimação do escore de propensão. Quando $\pi$ tem a mesma geometria difícil de $\mu$, como acontece por construção sob seleção direcionada forte, o escore é mal estimado e o viés reaparece, ainda que menor que o do BART. Com o escore verdadeiro, o viés desaparece em todos os cenários. Na prática, isso sugere dar atenção à qualidade de $\hat\pi$, por exemplo verificando o balanceamento das covariáveis, e não tratar sua inclusão como garantia de correção.
+
+Entre as limitações estão o tamanho amostral fixo ($n = 250$), o efeito homogêneo e o uso do procedimento padrão do pacote para estimar $\pi$. Extensões naturais seriam avaliar como o viés residual diminui com $n$, comparar outros estimadores do escore de propensão e considerar efeitos heterogêneos, em que a floresta separada para $\tau(x)$ deve ter papel mais relevante.
+
+# Referências {.unnumbered}
+
+::: {#refs}
+:::
+
+# Apêndice: código da simulação {.unnumbered}
+
+```{r}
+#| file: simulacao.R
+#| eval: false
+#| echo: true
+```

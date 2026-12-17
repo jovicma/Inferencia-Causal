@@ -1,0 +1,1122 @@
+---
+title: "Inferência sob dados faltantes: MCAR, MAR e MNAR"
+subtitle: "Inferência Causal — Prof. Widemberg Nobre"
+author: "João Victor Barboza"
+date: today
+lang: pt
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    embed-resources: true
+    html-math-method: katex
+    code-fold: false
+    theme: cosmo
+    fig-width: 7
+    fig-height: 4.5
+execute:
+  warning: false
+  message: false
+---
+
+# Introdução e notação
+
+O problema fundamental da inferência causal estabelece que uma mesma unidade não
+pode receber dois valores distintos de tratamento no mesmo instante. Como
+consequência, ao menos uma das respostas potenciais que compõem o contraste
+causal de interesse é, por construção, não observável. Nesse sentido, a
+inferência causal é um problema de dados faltantes — e é sob essa ótica que este
+trabalho se organiza.
+
+## Estrutura dos dados
+
+Seja $Y$ o desfecho de interesse e $W$ um vetor de **covariáveis auxiliares**:
+variáveis observadas em *todas* as unidades, inclusive naquelas em que $Y$ não
+foi medido. Defina o indicador de resposta
+
+$$
+R_i = \begin{cases} 1, & \text{se } Y_i \text{ foi mensurado},\\ 0, & \text{caso contrário.}\end{cases}
+$$
+
+Os dados observados são realizações de
+
+$$
+D = \big\{ (R_i,\; R_i Y_i,\; W_i) \;:\; i = 1,\dots,n \big\}.
+$$
+
+A estrutura da tripla é informativa por si só. O desfecho aparece apenas
+multiplicado por $R_i$ — só existe no registro quando foi medido. Já $R_i$ e
+$W_i$ aparecem sozinhos: são observados em todas as unidades. Em particular,
+**$R$ nunca é uma variável faltante**, o que permitirá, adiante, modelá-la
+usando a amostra completa.
+
+O parâmetro de interesse será a média populacional
+
+$$
+\mu = E(Y),
+$$
+
+isto é, a média que observaríamos caso $Y$ tivesse sido medido em toda a amostra.
+
+## A escada dos mecanismos
+
+Antes das definições formais, vale registrar um paralelo que organiza o restante
+do trabalho. Na Parte 2 do curso, os desenhos de estudo foram apresentados em
+uma escada definida por aquilo que se sabe sobre $P(Z=1 \mid X)$: aleatorização
+completa (probabilidade constante e conhecida), aleatorização estratificada
+(variável e conhecida) e estudo observacional (variável e desconhecida).
+
+Os mecanismos de ausência formam exatamente a mesma escada, trocando "quem foi
+tratado" por "de quem conseguimos medir o desfecho":
+
+| Ausência | Desenho análogo | $P(R=1\mid \cdot)$ |
+|:---|:---|:---|
+| MCAR | aleatorização completa | constante |
+| MAR | aleatorização estratificada | depende de $W$, modelável |
+| MNAR | confundimento não medido | depende de $Y$, não modelável |
+
+A analogia não é apenas retórica: os estimadores construídos adiante são os
+mesmos da inferência causal, com $R$ no papel de $Z$ e $\pi(W)$ no papel do
+escore de propensão.
+
+---
+
+# Os três mecanismos
+
+Seguindo a taxonomia introduzida por Rubin (1976), os mecanismos de ausência
+classificam-se segundo aquilo de que a probabilidade de observação depende.
+
+## Definições
+
+**Missing completely at random (MCAR).** A probabilidade de ausência é
+independente dos dados:
+
+$$
+P(R = 1 \mid Y, W) = \pi, \qquad \text{constante.}
+$$
+
+Equivalentemente, $R \perp (Y, W)$. O subconjunto observado é uma amostra
+aleatória da população original: perde-se tamanho amostral, não representatividade.
+
+**Missing at random (MAR).** A probabilidade de ausência depende apenas das
+variáveis observadas:
+
+$$
+P(R = 1 \mid Y, W) = \pi(W), \qquad \text{isto é,} \qquad R \perp Y \mid W.
+$$
+
+O subconjunto observado **não** é representativo da população: estratos com
+menor propensão a responder ficam sub-representados. Mas, *dentro* de cada
+estrato de $W$, a ausência é essencialmente um sorteio — e é isso que permite
+corrigi-la.
+
+**Missing not at random (MNAR).** Nenhuma das anteriores: a probabilidade de
+ausência depende também de $Y$,
+
+$$
+P(R = 1 \mid Y, W) = \pi(Y, W).
+$$
+
+A ausência depende justamente do valor que não se observa.
+
+## Um teste operacional
+
+A distinção pode ser aplicada por meio de uma única pergunta:
+
+> Entre unidades com o **mesmo** $W$, saber que $Y$ está faltando ainda informa
+> algo sobre $Y$?
+
+- Não, e a ausência tampouco depende de $W$ → **MCAR**;
+- Não, mas a ausência depende de $W$ → **MAR**;
+- Sim → **MNAR**.
+
+**Exemplo.** Considere a estimação da velocidade média de sprint de jogadores de
+uma liga, medida por dispositivos de GPS, com registros faltantes.
+
+Se o aparelho falha por defeito de firmware, aleatoriamente, temos MCAR. Se
+clubes menores possuem aparelhos mais antigos, que falham com mais frequência, e
+o clube de cada atleta está registrado, temos MAR: a média dos casos completos é
+viesada, porque clubes pequenos estão sub-representados, mas dentro de um mesmo
+clube a falha é aleatória. Se, por outro lado, o aparelho satura e deixa de
+registrar sprints acima de certa velocidade, temos MNAR: os registros ausentes
+são exatamente os mais rápidos, e nenhuma variável disponível identifica quais.
+
+## MAR não é uma propriedade dos dados
+
+Uma observação de Tsiatis (2006, Remark 1, p. 142) merece destaque, por ter
+consequências práticas diretas: **MAR não é propriedade do conjunto de dados, e
+sim do conjunto de variáveis que se decidiu coletar.**
+
+No exemplo acima, caso o clube de cada atleta não tivesse sido registrado, a
+probabilidade de ausência passaria a depender de variáveis não observadas, e o
+problema se tornaria MNAR — ainda que o mecanismo físico gerador da ausência
+fosse exatamente o mesmo. Nas palavras do autor, sem a variável auxiliar
+estaríamos "de volta à situação impossível de MNAR".
+
+Segue daí o principal argumento prático em favor da coleta generosa de
+covariáveis auxiliares: cada variável adicional que ajude a explicar a ausência
+torna a hipótese MAR mais defensável. Essa recomendação, no entanto, não é
+gratuita — a Seção 4 retoma o custo estatístico de ampliar $W$.
+
+## MAR não é verificável
+
+Uma segunda ressalva, também de natureza conceitual, é que **a hipótese MAR não
+pode ser testada com os dados observados**. Verificar se, dentro de um mesmo
+estrato de $W$, a ausência depende de $Y$ exigiria conhecer justamente os
+valores de $Y$ que estão faltando.
+
+A distinção entre MAR e MNAR é, portanto, uma questão de plausibilidade
+justificada pelo desenho do estudo e pelo conhecimento do fenômeno — não um
+achado empírico. Este ponto será retomado, sob outra formulação, na Seção 5.
+
+---
+
+# Por que a análise de casos completos falha
+
+O estimador mais imediato diante de dados faltantes é a média dos casos
+completos,
+
+$$
+\widehat{\mu}_{CC} = \frac{\sum_{i=1}^{n} R_i Y_i}{\sum_{i=1}^{n} R_i},
+$$
+
+que simplesmente descarta as unidades com $R_i = 0$. Vale examinar para onde
+esse estimador converge.
+
+## O limite em probabilidade
+
+Divida numerador e denominador por $n$ e aplique a Lei dos Grandes Números a
+cada um:
+
+$$
+\widehat{\mu}_{CC} = \frac{n^{-1}\sum_i R_i Y_i}{n^{-1}\sum_i R_i}
+\;\overset{p}{\longrightarrow}\; \frac{E(RY)}{E(R)}.
+$$
+
+Escrevendo $\pi(Y) = P(R = 1 \mid Y)$ e aplicando a lei da esperança iterada em
+numerador e denominador,
+
+$$
+E(RY) = E\big\{E(R \mid Y)\,Y\big\} = E\{Y\pi(Y)\},
+\qquad
+E(R) = E\{\pi(Y)\},
+$$
+
+de modo que
+
+$$
+\widehat{\mu}_{CC} \;\overset{p}{\longrightarrow}\; \frac{E\{Y\pi(Y)\}}{E\{\pi(Y)\}}.
+\tag{3.1}
+$$
+
+Este é o resultado central de Tsiatis (2006, eq. 6.1). Note o que ele afirma e o
+que não afirma. A convergência **ocorre** — o estimador é bem comportado e
+estabiliza. Ela simplesmente ocorre para o número errado, a menos que $\pi(Y)$
+não dependa de $Y$.
+
+De fato, sob MCAR temos $\pi(Y) \equiv \pi$ constante, e (3.1) se reduz a
+
+$$
+\frac{\pi E(Y)}{\pi} = \mu,
+$$
+
+de modo que $\widehat{\mu}_{CC}$ é consistente. Sob MAR ou MNAR, em geral não é.
+
+::: {.callout-note appearance="simple"}
+**Viés não é variabilidade amostral.** Convém enfatizar que aumentar $n$ não
+corrige o problema — a própria dedução acima é um resultado assintótico, e o
+limite continua errado. O que $n$ controla é a dispersão em torno do limite, não
+a posição do limite.
+
+Este é o mesmo fenômeno apontado nos slides da disciplina: na Parte 2, sob a
+forma $f^{P}_{Y} \neq f^{S}_{Y}$, o mecanismo amostral distorce a distribuição
+observada independentemente do tamanho da amostra; na Parte 3, na tabela de
+simulação em que o modelo $M_1$ estabiliza em $2{,}33$ com $n$ crescendo de 100
+a 1000, quando o valor verdadeiro é 1.
+:::
+
+## A direção do viés
+
+Quando é possível afirmar algo sobre o *sinal* do viés? Tsiatis propõe o
+seguinte resultado (Exercício 1 do Cap. 6).
+
+::: {.callout-note appearance="simple"}
+**Proposição.** Se $\pi(y)$ é estritamente crescente em $y$ — isto é, se a
+probabilidade de observação aumenta com o valor do desfecho —, então
+
+$$
+\frac{E\{Y\pi(Y)\}}{E\{\pi(Y)\}} > \mu .
+$$
+:::
+
+**Demonstração.** Como $E\{\pi(Y)\} > 0$, a desigualdade é equivalente a
+
+$$
+E\{Y\pi(Y)\} - \mu\, E\{\pi(Y)\} > 0.
+$$
+
+O lado esquerdo pode ser reescrito como
+
+$$
+E\big[(Y - \mu)\,\pi(Y)\big] = \operatorname{Cov}\{Y,\, \pi(Y)\},
+$$
+
+uma vez que $E(Y - \mu) = 0$.
+
+Resta mostrar que essa covariância é positiva. Sejam $Y$ e $Y'$ cópias
+independentes e identicamente distribuídas. Como $\pi$ é crescente, o produto
+
+$$
+(Y - Y')\{\pi(Y) - \pi(Y')\} \geq 0
+$$
+
+com probabilidade 1, sendo estritamente positivo sempre que $Y \neq Y'$.
+Tomando esperança e expandindo,
+
+$$
+0 < E\big[(Y-Y')\{\pi(Y)-\pi(Y')\}\big] = 2\operatorname{Cov}\{Y, \pi(Y)\},
+$$
+
+onde a igualdade decorre da independência entre $Y$ e $Y'$. Logo
+$\operatorname{Cov}\{Y,\pi(Y)\} > 0$. $\blacksquare$
+
+A interpretação é direta: se as unidades com desfecho elevado têm maior chance
+de serem observadas, a amostra de casos completos superestima sistematicamente a
+média populacional. O argumento é simétrico — se $\pi$ for decrescente, o viés é
+para baixo.
+
+---
+
+# Inferência sob MCAR e MAR
+
+Sob MCAR, como visto, a análise de casos completos é consistente. Ela não é,
+contudo, **eficiente**: as unidades com $R_i = 0$ ainda carregam informação
+através de $W_i$, que é descartada. O problema substantivo, portanto, é o caso
+MAR, ao qual esta seção se dedica.
+
+Tsiatis organiza as estratégias em três famílias. O que as distingue não é
+apenas a técnica, mas **qual objeto precisa ser modelado corretamente**:
+
+| Estratégia | Requer modelo para | Dispensa modelo para |
+|:---|:---|:---|
+| Verossimilhança (§6.2) | desfecho, $p(y \mid w)$ | ausência |
+| Imputação (§6.3) | desfecho, $E(Y \mid W)$ | ausência |
+| Ponderação — IPWCC (§6.4) | ausência, $\pi(w)$ | desfecho |
+| Duplamente robusto (§6.5) | ambos | acertar ambos |
+
+As duas primeiras colunas são caminhos opostos para o mesmo destino; a última é
+a combinação das duas.
+
+## Métodos de verossimilhança
+
+Especifique um modelo paramétrico para os dados completos, fatorado como
+
+$$
+p_{Y,W}(y,w) = p_{Y\mid W}(y \mid w;\gamma_1)\; p_W(w;\gamma_2).
+$$
+
+A contribuição de cada unidade à verossimilhança depende do que se observa:
+
+| | observa-se | contribuição |
+|:---|:---|:---|
+| $R=1$ | $(Y, W)$ | $p(y \mid w;\gamma_1)\, p(w;\gamma_2)\, P(R{=}1\mid w)$ |
+| $R=0$ | apenas $W$ | $p(w;\gamma_2)\, P(R{=}0 \mid w)$ |
+
+Na segunda linha, o desfecho desapareceu: integrou-se sobre todos os valores
+possíveis de $Y$, e densidade integra 1. Não foi preciso saber nada a respeito
+do valor ausente.
+
+O papel de MAR aqui é preciso e se resume a uma identidade:
+
+$$
+p(y \mid w,\, R = 1) = p(y \mid w).
+\tag{4.1}
+$$
+
+Ou seja: a distribuição de $Y$ **entre as unidades que responderam** com
+covariáveis $w$ coincide com a distribuição entre **todas** as unidades com
+aquele $w$. É essa igualdade que autoriza ajustar $p(y\mid w)$ usando apenas os
+casos completos e, em seguida, aplicá-lo à população inteira.
+
+Reunindo as contribuições, a verossimilhança dos dados observados fatora:
+
+$$
+L \;=\;
+\underbrace{\prod_{i:R_i=1} p(y_i \mid w_i;\gamma_1) \times \prod_{i} p(w_i;\gamma_2)}_{\text{depende apenas de } (\gamma_1,\gamma_2)}
+\;\times\;
+\underbrace{\prod_i P(R_i \mid w_i;\psi)}_{\text{depende apenas de } \psi}.
+$$
+
+Os dois fatores não compartilham parâmetros. Maximizar em $(\gamma_1,\gamma_2)$
+pode, portanto, **ignorar inteiramente o segundo fator** — não é necessário
+modelar o mecanismo de ausência. É neste sentido preciso que se diz, na
+literatura, que MAR torna o mecanismo *ignorável*.
+
+## Imputação
+
+A ideia é preencher cada valor ausente com uma predição baseada nos dados
+observados. Na versão por regressão, ajusta-se $\widehat{m}(W) = \widehat{E}(Y
+\mid W)$ nos casos completos — o que a identidade (4.1) autoriza — e estima-se
+
+$$
+\widehat{\mu}_{IMP} = \frac{1}{n}\sum_{i=1}^{n}\Big[ R_i Y_i + (1-R_i)\,\widehat{m}(W_i) \Big],
+$$
+
+isto é, valor observado quando existe, predito quando falta. Uma variante
+equivalente em valor esperado substitui todas as unidades pela predição:
+
+$$
+\widehat{\mu}_{REG} = \frac{1}{n}\sum_{i=1}^{n} \widehat{m}(W_i).
+\tag{4.2}
+$$
+
+A expressão (4.2) merece ser retida: ela é formalmente idêntica à fórmula de
+**g-computation** empregada na estimação de efeitos causais, com $R$ no papel de
+$Z$. Estimar $E(Y)$ sob dados faltantes e estimar $E\{Y(z)\}$ sob confundimento
+são, do ponto de vista algébrico, o mesmo procedimento.
+
+Como a estratégia de verossimilhança, a imputação requer um modelo para o
+**desfecho**, e não para a ausência.
+
+::: {.callout-note appearance="simple"}
+**A limitação da imputação simples.** Preencher um único valor por unidade e
+prosseguir como se fossem dados genuínos **subestima a variância**: a incerteza
+sobre o valor imputado não é propagada, e os erros-padrão resultantes são
+pequenos demais. É essa a deficiência que a imputação múltipla (Rubin, 1987)
+corrige, e a que Tsiatis dedica seu Capítulo 14.
+:::
+
+## Ponderação pelo inverso da probabilidade
+
+A estratégia complementar modela a **ausência** em vez do desfecho. Como $R$ é
+binária e — crucialmente — nunca é ela própria uma variável faltante, pode-se
+ajustar um modelo usando a amostra completa. O modelo natural é a regressão
+logística:
+
+$$
+\operatorname{logit}\{\pi(W_i;\psi)\} = \psi_0 + \psi_1^{\top} W_i,
+$$
+
+com $\psi$ estimado maximizando
+
+$$
+L(\psi) = \prod_{i=1}^{n} \pi(W_i;\psi)^{R_i}\,\{1 - \pi(W_i;\psi)\}^{1-R_i}.
+$$
+
+Obtido $\widehat{\pi}$, o estimador IPWCC (*inverse probability weighted
+complete-case*) pondera cada caso completo pelo inverso de sua probabilidade de
+observação:
+
+$$
+\widehat{\mu}_{IPW} = \frac{\sum_i R_i Y_i / \widehat{\pi}(W_i)}{\sum_i R_i / \widehat{\pi}(W_i)}.
+$$
+
+A intuição é literal: cada respondente entra representando $1/\pi$ unidades como
+ele. Em um estrato onde apenas 25% respondem, cada respondente pesa 4 — fala por
+si e por três que ficaram ausentes. A ponderação reconstrói a composição
+original da amostra.
+
+Que a ponderação funcione é consequência direta de MAR. Considerando a versão
+não normalizada,
+
+$$
+E\left[\frac{RY}{\pi(W)}\right]
+= E\left[\frac{E(R \mid Y, W)}{\pi(W)}\,Y\right]
+\overset{\text{MAR}}{=} E\left[\frac{\pi(W)}{\pi(W)}\,Y\right]
+= E(Y) = \mu,
+$$
+
+onde a igualdade central usa $E(R\mid Y,W) = P(R{=}1\mid Y,W) = \pi(W)$, que é
+exatamente a definição de MAR.
+
+Note ainda que $\psi$ é um parâmetro de **nuisance**: seus coeficientes não são
+interpretados, e o interesse reside apenas em obter $\widehat{\pi}$ adequado
+para a reponderação.
+
+::: {.callout-note appearance="simple"}
+**Instabilidade com pesos grandes.** Quando $\widehat{\pi}(W_i)$ é próximo de
+zero, o peso correspondente explode: uma unidade com $\widehat\pi = 0{,}02$ pesa
+50 e pode dominar a estimativa, produzindo alta variância. Tsiatis registra esse
+problema (Remark 3, §6.4), e ele constitui um dos argumentos em favor do
+estimador da próxima subseção.
+
+Vale observar que probabilidades próximas de zero correspondem a uma violação
+aproximada de **positividade** — a exigência, análoga à da inferência causal, de
+que toda unidade tenha probabilidade estritamente positiva de ser observada.
+:::
+
+## O estimador duplamente robusto
+
+As duas estratégias anteriores dependem, cada uma, de um modelo distinto estar
+corretamente especificado. O estimador duplamente robusto combina ambas de modo
+que **basta uma das duas especificações estar correta**:
+
+$$
+\widehat{\mu}_{DR} =
+\underbrace{\frac{1}{n}\sum_i \widehat{m}(W_i)}_{\text{(A) imputação}}
+\;+\;
+\underbrace{\frac{1}{n}\sum_i \frac{R_i}{\widehat{\pi}(W_i)}\big\{Y_i - \widehat{m}(W_i)\big\}}_{\text{(B) correção ponderada do resíduo}}.
+\tag{4.3}
+$$
+
+Isoladamente, (A) é o estimador de regressão (4.2) e (B) tem a estrutura do
+IPWCC. A construção é engenhosa em um ponto: **(B) não pondera o desfecho, e sim
+o resíduo** do modelo de desfecho. Disso decorrem os dois casos.
+
+**Caso 1: $\pi$ corretamente especificado, $m$ possivelmente incorreto.**
+
+Seja $m^{*}$ o limite do modelo de desfecho, eventualmente distinto do verdadeiro.
+Condicionando o termo (B) em $(Y, W)$:
+
+$$
+E\left[\frac{R}{\pi(W)}\{Y - m^{*}(W)\}\right]
+= E\left[\frac{E(R\mid Y,W)}{\pi(W)}\{Y - m^{*}(W)\}\right]
+\overset{\text{MAR}}{=} E\{Y - m^{*}(W)\}
+= \mu - E\{m^{*}(W)\}.
+$$
+
+Somando o termo (A), que converge para $E\{m^{*}(W)\}$, obtém-se $\mu$: **o
+modelo de desfecho incorreto se cancela**.
+
+**Caso 2: $m$ corretamente especificado, $\pi$ possivelmente incorreto.**
+
+Seja $\pi^{*}$ o limite do modelo de ausência, eventualmente incorreto.
+Condicionando (B) em $(R, W)$:
+
+$$
+E\left[\frac{R}{\pi^{*}(W)}\big\{E(Y \mid R, W) - m(W)\big\}\right].
+$$
+
+Sob MAR, $E(Y \mid R{=}1, W) = E(Y\mid W) = m(W)$, de modo que o colchete se
+anula quando $R = 1$; e quando $R = 0$, o fator $R$ anula o termo. Logo **(B)
+desaparece integralmente**, qualquer que seja $\pi^{*}$, restando
+$E\{m(W)\} = E\{E(Y\mid W)\} = \mu$.
+
+A simetria é o cerne do resultado: cada metade protege contra o erro da outra.
+Se $m$ está correto, os resíduos têm média condicional nula e a correção some;
+se $\pi$ está correto, a ponderação recupera exatamente aquilo que a imputação
+enviesada deixou de fora.
+
+::: {.callout-note appearance="simple"}
+**Dupla robustez não protege contra MAR falso.** Observe que a hipótese MAR foi
+utilizada em **ambos** os casos, em faces distintas: como
+$E(R\mid Y,W) = \pi(W)$ no primeiro e como $E(Y\mid R{=}1,W) = E(Y\mid W)$ no
+segundo. A robustez é contra especificação incorreta de modelos, jamais contra a
+falsidade do mecanismo.
+:::
+
+Convém observar que a forma de (4.3) não é uma combinação arbitrária de duas
+estratégias. Reescrevendo-a como
+$\widehat{\mu}_{DR} = n^{-1}\sum_i \{R_iY_i/\pi(W_i) - [\{R_i-\pi(W_i)\}/\pi(W_i)]\,\widehat{m}(W_i)\}$,
+o estimador aparece como o IPWCC menos um termo da forma
+$\{R-\pi(W)\}h(W)/\pi(W)$. Qualquer termo dessa forma tem esperança nula — basta
+condicionar em $W$ —, de modo que subtraí-lo não afeta a consistência. Existe,
+portanto, não um estimador, mas uma **família inteira** indexada por $h$, todos
+consistentes e diferindo apenas em variância.
+
+A escolha de $h$ é então um problema de projeção. O conjunto desses termos é um
+subespaço de $L^2$, e minimizar a variância equivale a buscar nele o elemento
+mais próximo da função de estimação do IPWCC — exatamente a situação do Teorema
+da Projeção. Decompondo a função de estimação e aplicando o Teorema de
+Pitágoras, obtém-se que a variância é minimizada, de forma única, em
+$h(W) = E(Y\mid W)$. O modelo de desfecho não foi acrescentado a (4.3) por
+analogia com a imputação: ele aparece porque **é a projeção ortogonal que
+minimiza a variância** dentro da família. Trata-se, aliás, do mesmo objeto e do
+mesmo teorema que caracterizam a esperança condicional como melhor preditor em
+erro quadrático médio. Daí a nomenclatura: Tsiatis chama o termo (B) de
+*augmentation*, e a classe de AIPWCC (*augmented inverse probability weighted
+complete-case*).
+
+## O custo de ampliar $W$
+
+A Seção 2 argumentou em favor da coleta generosa de covariáveis auxiliares, por
+tornar MAR mais plausível. Cabe registrar a contrapartida.
+
+Tanto $\widehat{m}(W)$ quanto $\widehat{\pi}(W)$ são funções que precisam ser
+estimadas, e a dificuldade de estimá-las cresce com a dimensão de $W$. Para
+estimadores não paramétricos de uma função duas vezes diferenciável, a taxa de
+convergência é da ordem de $N^{-2/(4+p)}$, com $p = \dim(W)$: o número de
+observações necessário para atingir dada acurácia cresce **exponencialmente** em
+$p$. É a chamada maldição da dimensionalidade.
+
+Há, portanto, uma tensão genuína: ampliar $W$ favorece a **identificação** e
+prejudica a **estimação**. Essa tensão motiva o uso de métodos flexíveis
+capazes de operar em dimensão moderada sem impor formas funcionais rígidas — por
+exemplo, modelos aditivos esparsos como BART.
+
+---
+
+# MNAR
+
+## Não identificabilidade
+
+Sob MNAR, a probabilidade de observação depende do próprio valor ausente:
+
+$$
+P(R = 1 \mid Y, W) = \pi(Y, W).
+$$
+
+A consequência é mais severa do que viés: o parâmetro $\mu$ deixa de ser
+**identificado** pela distribuição dos dados observados. Duas distribuições
+completas distintas — com valores distintos de $\mu$ — podem induzir exatamente
+a mesma distribuição de $(R, RY, W)$. Nenhuma quantidade de dados as distingue,
+porque a informação que as separaria reside precisamente no que não foi
+registrado.
+
+Nenhuma das estratégias da Seção 4 resolve o problema. A verossimilhança não
+fatora; a identidade (4.1) é falsa, de modo que ajustar $\widehat{m}(W)$ nos
+casos completos estima a função errada; e o modelo $\pi(W)$ do IPWCC está mal
+especificado por construção, pois a probabilidade verdadeira depende de $Y$. A
+dupla robustez tampouco socorre, pelo motivo já registrado: ela protege contra
+modelo incorreto, não contra mecanismo incorreto.
+
+Poderia se cogitar modelar diretamente $\pi(Y,W)$. A dificuldade é que **a
+adequação desse modelo não pode ser verificada com os dados observados** — é
+justamente a informação ausente que permitiria checá-lo. Por essa razão, Tsiatis
+opta por não desenvolver métodos de estimação sob MNAR, recomendando em seu
+lugar o uso de modelos MNAR como instrumento de **análise de sensibilidade**, e
+remetendo a Scharfstein, Rotnitzky e Robins (1999), Robins, Rotnitzky e
+Scharfstein (2000) e Rotnitzky et al. (2001).
+
+## Análise de sensibilidade: a formulação bayesiana
+
+A recomendação de Tsiatis — usar MNAR para sensibilidade — encontra formulação
+particularmente natural no arcabouço bayesiano, conforme desenvolvido por
+Daniels, Linero e Roy (2023, §3.2.2). Vale expô-la, por esclarecer também o
+estatuto da própria hipótese MAR.
+
+Considere um desfecho bivariado $(Y_1, Y_2)$ com ausência apenas em $Y_2$, e
+modele a distribuição **separadamente dentro de cada padrão de ausência** — a
+chamada fatoração *pattern mixture*:
+
+$$
+\begin{aligned}
+\big[\,Y_2 \mid Y_1 = y,\, R = 1\,\big] &\sim N(\beta_0 + \beta_1 y,\; \sigma^2),\\[2pt]
+\big[\,Y_2 \mid Y_1 = y,\, R = 0\,\big] &\sim N(\alpha_0 + \alpha_1 y,\; \sigma^2).
+\end{aligned}
+$$
+
+A primeira linha descreve os respondentes e é estimável. A segunda descreve os
+não respondentes — e $Y_2$ jamais é observado quando $R=0$, de modo que
+$(\alpha_0, \alpha_1)$ **não é identificável**.
+
+Nessa parametrização, MAR é exatamente a afirmação
+
+$$
+\alpha_j = \beta_j, \qquad j = 0,1,
+$$
+
+e sua violação se escreve
+
+$$
+\alpha_j = \beta_j + \Delta_j .
+$$
+
+O parâmetro $\Delta_j$ mede o afastamento de MAR. Por não ser identificável, ele
+**não aparece na verossimilhança** — e daí decorre a propriedade que estrutura
+toda a análise: sua distribuição a posteriori é idêntica à sua priori,
+qualquer que seja o tamanho da amostra (desde que seja a priori independente dos
+demais parâmetros).
+
+::: {.callout-note appearance="simple"}
+**MAR é uma priori degenerada.** A consequência mais instrutiva dessa
+formulação é o que ela revela sobre a hipótese MAR. Assumir MAR equivale a impor
+
+$$
+\Pi(\Delta_j) = I(\Delta_j = 0),
+$$
+
+isto é, uma priori com massa pontual em zero — **informativíssima, e
+expressando incerteza nula** a respeito de uma quantidade que os dados jamais
+informam.
+
+MAR deixa assim de ser "a hipótese neutra" e passa a ser reconhecida como uma
+escolha tão forte quanto qualquer outra, com a particularidade de ser, em geral,
+adotada de forma implícita.
+:::
+
+A análise de sensibilidade consiste, então, em substituir a massa pontual por
+uma priori com dispersão — eventualmente centrada fora de zero —, refletindo o
+grau de incerteza que se tem sobre o afastamento de MAR, e examinar como a
+posteriori de $\mu$ se desloca. Daniels, Linero e Roy observam ainda que o
+impacto de $\Delta$ **cresce à medida que $P(R=1)$ diminui**: quanto maior a
+proporção de ausências, mais a conclusão depende da priori escolhida.
+
+## O que o arcabouço bayesiano não resolve
+
+Duas ressalvas impedem que o exposto seja lido como solução para MNAR.
+
+**A primeira é que ser bayesiano não compra identificação.** A posteriori de
+$\Delta$ não se estreita com o aumento da amostra, porque $\Delta$ não figura na
+verossimilhança. Uma priori mal escolhida produz uma resposta errada acompanhada
+de um intervalo de credibilidade estreito — o que é pior do que não responder. O
+que o arcabouço oferece não é identificação, e sim um modo **explícito e
+auditável** de declarar o que está sendo suposto.
+
+**A segunda é uma ressalva sobre a intuição de que "a priori é dominada pelos
+dados".** Esse resultado — o teorema de Bernstein–von Mises — vale em modelos de
+dimensão **finita**. Em modelos com parâmetros de dimensão infinita, como
+distribuições ou funções de regressão estimadas não parametricamente, tais
+resultados frequentemente não se aplicam.
+
+Convém, portanto, distinguir duas razões distintas pelas quais a priori pode
+persistir: a **não identificabilidade**, que é o problema de MNAR e afeta
+parâmetros específicos; e a **dimensão infinita**, que é uma questão
+independente e acompanha todo o programa não paramétrico.
+
+Por fim, registre-se que a impossibilidade de verificar MAR, apontada na Seção
+2, não é um defeito da abordagem frequentista que o bayesianismo corrija. A
+distinção entre MAR e MNAR é uma questão de plausibilidade substantiva em
+qualquer paradigma inferencial. A contribuição da formulação acima é tornar
+visível o preço da escolha.
+
+---
+
+# Estudo de simulação
+
+Esta seção verifica empiricamente as afirmações das seções anteriores: sob quais
+mecanismos cada estimador é consistente, e em que sentido preciso o estimador
+duplamente robusto merece esse nome.
+
+## Desenho
+
+**Dados completos.** Geram-se duas covariáveis auxiliares independentes e o
+desfecho:
+
+$$
+W_1, W_2 \overset{iid}{\sim} N(0,1), \qquad
+Y = 1 + W_1 + W_2 + 2\,W_1W_2 + \varepsilon, \quad \varepsilon \sim N(0,1).
+$$
+
+Como $W_1 \perp W_2$ implica $E(W_1W_2) = 0$, o valor verdadeiro do parâmetro é
+
+$$
+\mu = E(Y) = 1.
+$$
+
+O termo de interação cumpre papel deliberado: ele permite que um modelo de
+desfecho sem interação seja genuinamente mal especificado.
+
+**Mecanismos de ausência.** Aplicados aos *mesmos* dados completos, de modo que
+as comparações não sejam contaminadas por variação amostral entre cenários:
+
+$$
+\begin{aligned}
+\text{MCAR:}&\quad \pi = 0{,}6,\\
+\text{MAR:}&\quad \operatorname{logit}(\pi) = 0{,}4 + 0{,}6\,W_1 + 0{,}6\,W_2,\\
+\text{MNAR:}&\quad \operatorname{logit}(\pi) = 0{,}4 + 0{,}6\,(Y - 1).
+\end{aligned}
+$$
+
+Os interceptos foram fixados de modo a produzir taxas de resposta comparáveis
+(em torno de 60%) nos três cenários. Sob MNAR, a dependência se dá em $Y$, o que
+inclui a componente $\varepsilon$ — não explicável por $W$ — e é isso que torna
+o mecanismo irrecuperável.
+
+**Estimadores.** Quatro, conforme as seções anteriores: casos completos,
+regressão/imputação (4.2), IPWCC e duplamente robusto (4.3).
+
+**Especificações.** Os modelos corretos são `Y ~ W1*W2` para o desfecho e
+`R ~ W1 + W2` para a ausência. As versões mal especificadas omitem,
+respectivamente, o termo de interação e a covariável $W_2$.
+
+```{r}
+#| label: setup
+
+set.seed(2026)
+
+expit <- function(x) 1 / (1 + exp(-x))
+
+mu_verdadeiro <- 1
+```
+
+```{r}
+#| label: geradores
+
+# Dados completos
+gera_completos <- function(n) {
+  W1 <- rnorm(n)
+  W2 <- rnorm(n)
+  Y  <- 1 + W1 + W2 + 2 * W1 * W2 + rnorm(n)
+  data.frame(W1 = W1, W2 = W2, Y = Y)
+}
+
+# Indicador de resposta sob cada mecanismo
+gera_R <- function(dados, mecanismo) {
+  n <- nrow(dados)
+  prob <- switch(
+    mecanismo,
+    MCAR = rep(0.6, n),
+    MAR  = expit(0.4 + 0.6 * dados$W1 + 0.6 * dados$W2),
+    MNAR = expit(0.4 + 0.6 * (dados$Y - 1))
+  )
+  rbinom(n, size = 1, prob = prob)
+}
+```
+
+```{r}
+#| label: estimadores
+
+# Os quatro estimadores.
+# Note que Y so entra multiplicado por R ou restrito a R == 1:
+# e isso que garante que nenhum valor ausente seja utilizado.
+estima <- function(dados, R, form_desfecho, form_ausencia) {
+
+  d <- dados
+  d$R <- R
+
+  # --- casos completos ---
+  cc <- mean(d$Y[d$R == 1])
+
+  # --- modelo de ausencia: ajustado na amostra completa, pois R nunca falta ---
+  ajuste_ps <- glm(form_ausencia, data = d, family = binomial)
+  pi_hat <- fitted(ajuste_ps)
+
+  # --- modelo de desfecho: ajustado apenas nos casos completos ---
+  ajuste_y <- lm(form_desfecho, data = d[d$R == 1, ])
+  m_hat <- predict(ajuste_y, newdata = d)
+
+  # --- regressao / imputacao ---
+  imp <- mean(m_hat)
+
+  # --- IPWCC ---
+  ipw <- sum(d$R * d$Y / pi_hat) / sum(d$R / pi_hat)
+
+  # --- duplamente robusto ---
+  dr <- mean(m_hat + (d$R / pi_hat) * (d$Y - m_hat))
+
+  c(CC = cc, IMP = imp, IPW = ipw, DR = dr)
+}
+```
+
+## Mecanismos e estimadores
+
+O primeiro experimento fixa as especificações **corretas** e varia o mecanismo,
+isolando o efeito da hipótese de ausência.
+
+```{r}
+#| label: sim-mecanismos
+
+M <- 1000
+n <- 1000
+
+mecanismos <- c("MCAR", "MAR", "MNAR")
+estimadores <- c("CC", "IMP", "IPW", "DR")
+
+resultados <- array(
+  NA_real_,
+  dim = c(M, length(estimadores), length(mecanismos)),
+  dimnames = list(NULL, estimadores, mecanismos)
+)
+
+for (m in 1:M) {
+  dados <- gera_completos(n)
+  for (mec in mecanismos) {
+    R <- gera_R(dados, mec)
+    resultados[m, , mec] <- estima(dados, R, Y ~ W1 * W2, R ~ W1 + W2)
+  }
+}
+
+tabela1 <- t(apply(resultados, c(2, 3), mean))
+round(tabela1, 4)
+```
+
+```{r}
+#| label: sim-mecanismos-vies
+
+round(tabela1 - mu_verdadeiro, 4)
+```
+
+```{r}
+#| label: sim-mecanismos-erro-mc
+
+# Erro de Monte Carlo das medias acima, para distinguir vies de ruido
+round(t(apply(resultados, c(2, 3), sd)) / sqrt(M), 4)
+```
+
+### Leitura
+
+**Sob MCAR**, os quatro estimadores recuperam $\mu$: todos os desvios são
+inferiores a um erro de Monte Carlo. Há, porém, uma diferença que as médias
+escondem. O erro de Monte Carlo de $\widehat\mu_{CC}$ é cerca de 26% maior que o
+dos estimadores que usam $W$, o que corresponde a **59% mais variância**. É a
+confirmação empírica do que se afirmou na abertura da Seção 4: descartar
+unidades incompletas não introduz viés sob MCAR, mas custa eficiência.
+
+**Sob MAR**, o quadro se separa. O viés dos casos completos equivale a cerca de
+**103 erros de Monte Carlo**, magnitude que dispensa dúvida quanto a ser
+flutuação numérica. Os três estimadores que utilizam $W$ recuperam o parâmetro,
+todos a menos de um erro de Monte Carlo do valor verdadeiro. Também aqui a
+precisão informa: o erro de Monte Carlo do IPWCC supera o dos estimadores
+baseados no modelo de desfecho — a ponderação corrige o viés ao custo de
+variância.
+
+**Sob MNAR**, nenhum estimador é consistente. Não se trata de falha dos métodos,
+e sim de ausência de identificação, conforme argumentado na Seção 5. Três
+aspectos dessa linha merecem comentário.
+
+**A direção do viés confirma a Proposição da Seção 3.** O mecanismo simulado tem
+$\operatorname{logit}\pi(Y) = 0{,}4 + 0{,}6\,(Y-1)$, estritamente crescente em
+$y$ e dependente apenas do desfecho — exatamente as hipóteses do resultado
+demonstrado, que prevê superestimação de $\mu$.
+
+**A ponderação corrige apenas parcialmente**, reduzindo o viés dos casos
+completos em cerca de 24%. O modelo $\pi(W)$ captura a parcela da dependência
+que transita por $W$, já que $Y$ depende de $W$ no gerador; o que não captura é
+a parcela devida a $\varepsilon$ — precisamente aquela que caracteriza MNAR.
+
+**O estimador duplamente robusto coincide com a imputação.** O termo de correção
+(B) tem por limite $E\big[E(Y\mid W, R{=}1) - m^{*}(W)\big]$, e como o modelo de
+desfecho é ajustado justamente sobre a subpopulação $R=1$, o limite $m^{*}$
+aproxima $E(Y\mid W, R{=}1)$. O termo se anula, e o DR herda integralmente o
+viés da imputação — ilustração empírica da ressalva da Seção 4: a dupla robustez
+protege contra especificação incorreta, jamais contra mecanismo incorreto.
+
+Registre-se, por fim, que a menor degradação dos estimadores baseados no modelo
+de desfecho é consequência do mecanismo particular simulado e não deve ser
+generalizada: sob MNAR não há garantia teórica alguma.
+
+## Dupla robustez
+
+O segundo experimento fixa o mecanismo em **MAR** — onde os métodos da Seção 4
+são válidos — e varia as especificações, cruzando modelo de desfecho correto ou
+incorreto com modelo de ausência correto ou incorreto.
+
+```{r}
+#| label: sim-dr
+
+combinacoes <- list(
+  "desfecho OK / ausencia OK"   = list(Y ~ W1 * W2,  R ~ W1 + W2),
+  "desfecho OK / ausencia ERRO" = list(Y ~ W1 * W2,  R ~ W1),
+  "desfecho ERRO / ausencia OK" = list(Y ~ W1 + W2,  R ~ W1 + W2),
+  "desfecho ERRO / ausencia ERRO" = list(Y ~ W1 + W2, R ~ W1)
+)
+
+resultados_dr <- array(
+  NA_real_,
+  dim = c(M, length(estimadores), length(combinacoes)),
+  dimnames = list(NULL, estimadores, names(combinacoes))
+)
+
+for (m in 1:M) {
+  dados <- gera_completos(n)
+  R <- gera_R(dados, "MAR")
+  for (nome in names(combinacoes)) {
+    formulas <- combinacoes[[nome]]
+    resultados_dr[m, , nome] <- estima(dados, R, formulas[[1]], formulas[[2]])
+  }
+}
+
+tabela2 <- t(apply(resultados_dr, c(2, 3), mean))
+round(tabela2, 4)
+```
+
+```{r}
+#| label: sim-dr-vies
+
+round(tabela2 - mu_verdadeiro, 4)
+```
+
+```{r}
+#| label: sim-dr-eqm
+
+# Raiz do erro quadratico medio, para comparar precisao alem do vies
+reqm <- t(apply(resultados_dr, c(2, 3), function(x) sqrt(mean((x - mu_verdadeiro)^2))))
+round(reqm, 4)
+```
+
+### Leitura
+
+As três colunas de contraste comportam-se como a teoria exige, o que valida o
+desenho. A coluna CC é constante nas quatro linhas — não emprega modelo algum. A
+coluna IMP assume apenas dois valores, variando exclusivamente com a
+especificação do **modelo de desfecho**; a coluna IPW, simetricamente, apenas
+com a do **modelo de ausência**. Cada um depende de um modelo, e só dele.
+
+**A propriedade de dupla robustez.** O DR recupera $\mu$ nas três primeiras
+linhas, todas a menos de um erro de Monte Carlo do valor verdadeiro, e falha
+apenas quando ambos os modelos estão incorretos. A segunda linha corresponde ao
+**Caso 2** da Seção 4 (modelo de desfecho correto, termo de correção se anula) e
+a terceira ao **Caso 1** (modelo de ausência correto, o erro do modelo de
+desfecho se cancela entre (A) e (B)).
+
+A terceira linha é a mais eloquente. Ali a imputação erra por $-0{,}23$, e o
+estimador duplamente robusto parte **exatamente da mesma imputação**, acrescenta
+o termo ponderado e recupera $\mu$. O termo (B) não atenua o erro; elimina-o.
+
+**Quando ambos falham.** A quarta linha registra o limite da propriedade: o DR
+não apenas erra, como erra **mais que a imputação isolada** e muito mais que o
+IPWCC. Isso contraria uma leitura otimista comum — a dupla robustez não garante
+desempenho ao menos igual ao do melhor de seus componentes. Com o modelo de
+ausência incorreto, o termo de correção é construído com pesos errados e pode
+acrescentar viés na mesma direção. Duas chances de acertar não são proteção
+contra errar duas vezes.
+
+**O custo da robustez.** A tabela de REQM revela o que as médias não mostram.
+Com ambos os modelos corretos, o DR praticamente não cobra nada pela robustez
+ante a imputação, enquanto o IPWCC paga cerca de 18% a mais. O preço do DR
+aparece na terceira linha: ali ele e o IPWCC são ambos consistentes, mas o DR
+custa **cerca de 21% a mais** — é o que se paga por não precisar saber qual dos
+dois modelos está correto.
+
+A assimetria é instrutiva. Com o modelo de desfecho correto, o DR custa
+essencialmente o mesmo que a imputação; com ele incorreto, custa mais. A razão é
+que o termo de correção só carrega variância quando efetivamente trabalha: se o
+modelo de desfecho está correto, os resíduos têm média condicional nula e (B) é
+aproximadamente zero.
+
+Convém observar, por fim, que na presença de viés o REQM deixa de medir
+precisão. Na terceira linha, a componente de viés responde por cerca de 83% do
+erro quadrático médio da imputação — o número grande não indica dispersão, e sim
+deslocamento sistemático.
+
+## Distribuição das estimativas
+
+```{r}
+#| label: fig-densidades
+#| fig-cap: "Distribuição das estimativas ao longo das M replicações, sob cada mecanismo. A linha tracejada marca o valor verdadeiro."
+#| fig-height: 8
+
+par(mfrow = c(3, 1), mar = c(4, 4, 3, 1))
+
+cores <- c(CC = "grey40", IMP = "steelblue", IPW = "darkorange", DR = "firebrick")
+
+for (mec in mecanismos) {
+  densidades <- lapply(estimadores, function(e) density(resultados[, e, mec]))
+  names(densidades) <- estimadores
+
+  xlim <- range(sapply(densidades, function(d) range(d$x)))
+  ylim <- c(0, max(sapply(densidades, function(d) max(d$y))))
+
+  plot(NA, xlim = xlim, ylim = ylim, main = mec,
+       xlab = expression(hat(mu)), ylab = "densidade")
+  for (e in estimadores) {
+    lines(densidades[[e]], col = cores[e], lwd = 2)
+  }
+  abline(v = mu_verdadeiro, lty = 2, lwd = 2)
+  legend("topright", legend = estimadores, col = cores[estimadores],
+         lwd = 2, bty = "n", cex = 0.9)
+}
+```
+
+### Leitura
+
+Todas as densidades são unimodais e aproximadamente simétricas, sem caudas
+pesadas. Em particular, o estimador ponderado não exibe a assimetria à direita
+que pesos extremos poderiam induzir — reflexo de o mecanismo simulado manter
+$\pi(W)$ afastado de zero. As pequenas irregularidades visíveis são ruído de
+Monte Carlo do estimador de densidade, não estrutura.
+
+Nos três painéis, as curvas de $\widehat\mu_{IMP}$ e $\widehat\mu_{DR}$ são
+praticamente indistinguíveis, pela razão discutida na leitura da Tabela 1.
+Visualmente, portanto, há três curvas e não quatro.
+
+No painel **MCAR**, todas se superpõem sobre o valor verdadeiro, distinguindo-se
+apenas pela largura — $\widehat\mu_{CC}$ a mais dispersa, $\widehat\mu_{IMP}$ e
+$\widehat\mu_{DR}$ as mais concentradas. É a ineficiência da Tabela 1 em forma
+gráfica: mesma localização, dispersões diferentes.
+
+No painel **MAR**, $\widehat\mu_{CC}$ aparece deslocado para a direita, com
+apenas uma cauda esquerda tênue alcançando a região de $\mu$. Duas diferenças de
+forma merecem atenção: a curva dos casos completos é também **visivelmente mais
+achatada**, e a de $\widehat\mu_{IPW}$, embora centrada corretamente, é mais
+larga que as dos estimadores baseados no modelo de desfecho. Viés e ineficiência
+aparecem no mesmo painel.
+
+No painel **MNAR**, o par $\widehat\mu_{IMP}$ / $\widehat\mu_{DR}$ destaca-se
+claramente, enquanto $\widehat\mu_{IPW}$ e $\widehat\mu_{CC}$ se sobrepõem de
+forma substancial. Sob MNAR, portanto, a ponderação aproxima o estimador mais do
+comportamento dos casos completos do que da correção pretendida — coerente com a
+redução de apenas 24% no viés.
+
+O que o gráfico acrescenta às tabelas é a constatação de que a inconsistência
+não se manifesta como dispersão elevada, e sim como deslocamento. As
+distribuições permanecem concentradas e aproximadamente simétricas — apenas
+centradas no lugar errado. Um analista que dispusesse de uma única amostra
+obteria uma estimativa precisa, com intervalo de confiança estreito, e nenhum
+indício interno de que o alvo não é $\mu$.
+
+---
+
+# Considerações finais
+
+Retomando a pergunta que motiva o trabalho — como fazer inferência sob dados
+faltantes —, a resposta depende inteiramente do mecanismo, e pode ser resumida
+em três movimentos.
+
+**Sob MCAR**, o problema é benigno. A amostra observada é representativa, a
+análise de casos completos é consistente, e o que se perde é eficiência: as
+unidades incompletas ainda carregam informação em $W$ que está sendo descartada.
+
+**Sob MAR**, a média dos casos completos é viesada, mas o problema é corrigível,
+porque a razão da ausência está registrada. Há duas rotas, que exigem objetos
+diferentes: modelar o **desfecho** (verossimilhança, imputação) ou modelar a
+**ausência** (IPWCC). O estimador duplamente robusto combina as duas de modo a
+exigir que apenas uma esteja correta — e a álgebra que garante isso revelou-se,
+ao fim, um argumento de projeção ortogonal em $L^2$.
+
+**Sob MNAR**, não se trata de viés, e sim de não identificabilidade. Nenhum
+estimador e nenhum paradigma inferencial resolve, porque a informação necessária
+não está nos dados. O que resta é a análise de sensibilidade: declarar
+explicitamente o afastamento suposto e examinar quanto a conclusão depende dele.
+
+Três observações transversais merecem registro final.
+
+A primeira é que **nenhuma dessas dificuldades é de natureza amostral**. O
+estimador de casos completos converge — apenas converge para o número errado. A
+Seção 3 demonstrou isso como resultado assintótico, e a simulação da Seção 6
+confirmou que o viés persiste com $n$ elevado. Aumentar a amostra reduz a
+dispersão em torno do limite, não corrige a posição do limite. É o mesmo
+fenômeno que, na Parte 2 do curso, aparece como $f^P_Y \neq f^S_Y$.
+
+A segunda é que **a fronteira entre MAR e MNAR é parcialmente uma decisão de
+desenho**. Como observa Tsiatis, MAR não é propriedade dos dados, e sim do
+conjunto de variáveis coletadas: a mesma ausência física pode ser MAR ou MNAR
+conforme se tenha ou não registrado a variável que a explica. Isso converte a
+escolha das auxiliares em uma decisão de identificação, tomada antes da coleta —
+ainda que a dimensão de $W$ imponha, em sentido oposto, um custo de estimação.
+
+A terceira é que **a escolha entre MAR e MNAR é de plausibilidade, não de
+evidência**. Nenhum teste sobre os dados observados a resolve. A formulação
+bayesiana da Seção 5 torna esse fato especialmente visível: adotar MAR é impor
+uma priori degenerada sobre um parâmetro que os dados jamais informam. Não há
+opção neutra — há apenas a opção declarada e a opção implícita.
+
+---
+
+# Referências
+
+Daniels, M. J., Linero, A. R. e Roy, J. (2023). *Bayesian Nonparametrics for
+Causal Inference and Missing Data*. CRC Press.
+
+Little, R. J. A. e Rubin, D. B. (1987). *Statistical Analysis with Missing
+Data*. Wiley, New York.
+
+Nobre, W. S. (2026). *Inferência Causal* — notas de aula, Partes 2 e 3.
+Departamento de Métodos Estatísticos, UFRJ.
+
+Robins, J. M., Rotnitzky, A. e Scharfstein, D. O. (2000). Sensitivity analysis
+for selection bias and unmeasured confounding in missing data and causal
+inference models. In *Statistical Models in Epidemiology, the Environment, and
+Clinical Trials*, Springer, 1–94.
+
+Robins, J. M., Rotnitzky, A. e Zhao, L. P. (1994). Estimation of regression
+coefficients when some regressors are not always observed. *Journal of the
+American Statistical Association* **89**, 846–866.
+
+Rotnitzky, A., Scharfstein, D. O., Su, T. L. e Robins, J. M. (2001). Methods for
+conducting sensitivity analysis of trials with potentially nonignorable
+competing causes of censoring. *Biometrics* **57**, 103–113.
+
+Rubin, D. B. (1976). Inference and missing data. *Biometrika* **63**, 581–592.
+
+Rubin, D. B. (1987). *Multiple Imputation for Nonresponse in Surveys*. Wiley,
+New York.
+
+Scharfstein, D. O., Rotnitzky, A. e Robins, J. M. (1999). Adjusting for
+nonignorable drop-out using semiparametric nonresponse models. *Journal of the
+American Statistical Association* **94**, 1096–1120.
+
+Tsiatis, A. A. (2006). *Semiparametric Theory and Missing Data*. Springer Series
+in Statistics. Springer, New York.

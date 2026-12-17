@@ -1,0 +1,10 @@
+# R / RStudio / Quarto
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+.quarto/
+*_files/
+
+# Resultados de teste rápido (R = 2 réplicas), recriáveis
+Trabalho Final/res_*_R2.rds
